@@ -1,0 +1,182 @@
+// Core 0 only. PPPoS is carried in the existing reliable Maple stream.
+// No LAN listener needed. Each Dreamcast UDP port has a Wi-Fi-side socket.
+#include "netif/ppp/pppos.h"
+#include "lwip/udp.h"
+#include "lwip/ip4.h"
+#include "lwip/inet_chksum.h"
+#include "lwip/prot/udp.h"
+#include "lwip/sys.h"
+
+static ip_addr_t resolver,console,gateway;
+static struct netif serial_net;
+static ppp_pcb *peer;
+static unsigned active;
+static bool network_up,dead,dialing;
+static uint32_t dial_time;
+static char line[128];
+static unsigned fill;
+#define SLOTS 12
+#define REMOTES 128
+typedef struct {
+    struct udp_pcb *socket;
+    uint16_t source;
+    uint32_t used_at;
+    ip_addr_t dns_alias;
+    struct {ip_addr_t ip; uint16_t port; uint32_t when;} remote[REMOTES];
+    unsigned next;
+} mapping;
+static mapping ports[SLOTS];
+
+static void release_port(mapping *m){
+    if(m->socket)udp_remove(m->socket);
+    memset(m,0,sizeof(*m));
+}
+static void clear_ports(void){
+    for(unsigned i=0;i<SLOTS;i++)release_port(ports+i);
+}
+static void reply_udp(void *arg,struct udp_pcb *sock,struct pbuf *p,
+                      const ip_addr_t *src,u16_t port){
+    mapping *m=arg;
+    uint32_t now=sys_now();
+    if(!network_up || p->tot_len>1472 || used(&down)+2*(p->tot_len+40)>CAP)goto out;
+    for(unsigned i=0;i<REMOTES;i++){
+        if(m->remote[i].port!=port || !ip_addr_cmp(&m->remote[i].ip,src) ||
+           now-m->remote[i].when>120000)continue;
+        m->used_at=now;
+        ip_addr_t from=port==53?m->dns_alias:*src;
+        struct pbuf *b=pbuf_alloc(PBUF_IP,p->tot_len+8,PBUF_RAM);
+        if(!b)break;
+        struct udp_hdr *h=b->payload;
+        h->src=lwip_htons(port);h->dest=lwip_htons(m->source);
+        h->len=lwip_htons(b->len);h->chksum=0;
+        pbuf_copy_partial(p,(uint8_t*)b->payload+8,p->tot_len,0);
+        h->chksum=inet_chksum_pseudo(b,IP_PROTO_UDP,b->len,&from,&console);
+        if(!h->chksum)h->chksum=0xffff;
+        ip4_output_if_src(b,&from,&console,64,0,IP_PROTO_UDP,&serial_net);
+        pbuf_free(b);
+        break;
+    }
+out:
+    pbuf_free(p);
+}
+static mapping *port_for(uint16_t source,uint32_t now){
+    mapping *best=ports;
+    for(unsigned i=0;i<SLOTS;i++){
+        mapping *m=ports+i;
+        if(m->socket && m->source==source)return m;
+        if(!m->socket || (best->socket && now-m->used_at>now-best->used_at))best=m;
+    }
+    release_port(best);
+    best->socket=udp_new();
+    if(!best->socket)return NULL;
+    if(udp_bind(best->socket,IP_ADDR_ANY,0)!=ERR_OK){release_port(best);return NULL;}
+    best->source=source;
+    udp_recv(best->socket,reply_udp,best);
+    return best;
+}
+// Consume only packets from the dedicated PPP netif, before normal IP routing.
+int maple_input(struct pbuf *p,struct netif *input){
+    if(input!=&serial_net)return 0;
+    uint8_t hdr[68]={0};
+    unsigned n=pbuf_copy_partial(p,hdr,sizeof(hdr),0),ihl=(hdr[0]&15)*4;
+    if(!network_up || ihl<20 || n<ihl+8 || hdr[9]!=IP_PROTO_UDP ||
+       (hdr[6]&0x3f) || hdr[7] || inet_chksum(hdr,ihl))goto done;
+    ip_addr_t dst;
+    memcpy(&dst,hdr+16,4);
+    if(memcmp(hdr+12,&console,4) || !hdr[16] || hdr[16]==127 || hdr[16]>=224)goto done;
+    uint8_t *u=hdr+ihl;
+    unsigned sport=u[0]*256+u[1],port=u[2]*256+u[3],len=u[4]*256+u[5];
+    if(!sport || !port || len<8 || len>1480 || ihl+len!=p->tot_len ||
+       ihl+len!=hdr[2]*256u+hdr[3])goto done;
+    uint32_t now=sys_now();
+    mapping *m=port_for(sport,now);
+    if(!m)goto done;
+    if(port==53){m->dns_alias=dst;dst=resolver;}
+    m->used_at=now;
+    unsigned i=0;
+    for(;i<REMOTES;i++)
+        if(m->remote[i].port==port && ip_addr_cmp(&m->remote[i].ip,&dst))break;
+    if(i==REMOTES)i=m->next++%REMOTES;
+    m->remote[i].ip=dst;m->remote[i].port=port;m->remote[i].when=now;
+    struct pbuf *b=pbuf_alloc(PBUF_TRANSPORT,len-8,PBUF_RAM);
+    if(b){
+        pbuf_copy_partial(p,b->payload,len-8,ihl+8);
+        udp_sendto(m->socket,b,&dst,port);
+        pbuf_free(b);
+    }
+done:
+    pbuf_free(p);
+    return 1;
+}
+
+static u32_t to_game(ppp_pcb *pcb,const void *bytes,u32_t n,void *ctx){
+    if(used(&down)+n>CAP)return 0;
+    put(&down,bytes,n);
+    return n;
+}
+static void status_changed(ppp_pcb *pcb,int err,void *ctx){
+    network_up=err==PPPERR_NONE;
+    dead=!network_up;
+}
+static void answer(const char *s){
+    unsigned n=strlen(s);
+    if(used(&down)+n<=CAP)put(&down,(const uint8_t*)s,n);
+}
+static void begin_ppp(void){
+    dialing=false;
+    IP4_ADDR(&gateway,10,77,0,1);
+    IP4_ADDR(&console,10,77,0,2);
+    peer=pppos_create(&serial_net,to_game,status_changed,NULL);
+    if(!peer){answer("NO CARRIER\r\n");return;}
+    ppp_set_ipcp_ouraddr(peer,&gateway);
+    ppp_set_ipcp_hisaddr(peer,&console);
+    ppp_set_ipcp_dnsaddr(peer,0,&resolver);
+    ppp_set_ipcp_dnsaddr(peer,1,&resolver);
+    if(ppp_listen(peer)!=ERR_OK)dead=true;
+}
+static void hayes(uint8_t c,uint32_t now){
+    if(c!='\r' && c!='\n'){
+        if(c>=32 && c<127 && fill+1<sizeof(line))line[fill++]=(c>='a'&&c<='z')?c-32:c;
+        return;
+    }
+    line[fill]=0;fill=0;
+    char *at=strstr(line,"AT");
+    if(!at)return;
+    if(at[2]=='D' || strstr(at+2,"DT") || strstr(at+2,"DP")){
+        answer("CONNECT 115200\r\n");dialing=true;dial_time=now;
+    }else answer("OK\r\n");
+}
+static void direct_poll(unsigned id,uint32_t now){
+    if(active!=id){
+        online=0;
+        if(peer && !dead){
+            if(peer->phase<PPP_PHASE_TERMINATE)ppp_close(peer,1);
+            if(!dead)return;
+        }
+        if(peer && ppp_free(peer)!=ERR_OK)return;
+        peer=NULL;network_up=dead=dialing=false;fill=0;
+        clear_ports();
+        up.tail=up.head;down.tail=down.head;
+        online=active=id;
+    }
+    if(!id)return;
+    if(dead){
+        if(ppp_free(peer)!=ERR_OK)return;
+        peer=NULL;dead=false;clear_ports();answer("NO CARRIER\r\n");
+    }
+    if(dialing && now-dial_time>=500000)begin_ppp();
+    static uint8_t buf[512];  // core 0 only, leave stack room for PPP and Wi-Fi
+    unsigned n=used(&up);
+    if(!n || used(&down)>CAP-4096)return;
+    if(n>sizeof(buf))n=sizeof(buf);
+    take(&up,buf,n);
+    unsigned i=0;
+    while(i<n && !peer){
+        if(dialing){
+            if(buf[i]=='\n' || buf[i]=='\r'){i++;continue;}
+            begin_ppp();
+            if(!peer)return;
+        }else hayes(buf[i++],now);
+    }
+    if(peer && i<n)pppos_input(peer,buf+i,n-i);
+}

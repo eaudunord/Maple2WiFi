@@ -1,0 +1,48 @@
+"""Exercise the setup menu offline in a temporary directory."""
+from pathlib import Path
+import struct
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import configure as cfg
+
+
+def check(mode, address):
+    name, target, marker, _ = cfg.MODES[mode]
+    raw = (cfg.TEMPLATES / name).read_bytes()
+    out = (cfg.DIST / target).read_bytes()
+    flash = b"".join(out[i+32:i+288] for i in range(0, len(out), 512)
+                     if struct.unpack_from("<I", out, i+28)[0] == 0xe48bff59)
+    fields = struct.pack("33s65s16s", b"test-only", b"dummy-pass", address)
+    assert flash.count(marker + fields) == 1
+    restored = bytearray(out)
+    for i in cfg.positions(raw, marker):
+        restored[i] = 0
+    assert restored == raw
+
+
+def run(args, inputs):
+    with patch.object(sys, "argv", ["configure.py", *args]), \
+         patch("builtins.input", side_effect=inputs), \
+         patch("getpass.getpass", return_value="dummy-pass"):
+        cfg.main()
+
+
+with tempfile.TemporaryDirectory() as folder:
+    cfg.DIST = Path(folder) / "dist"
+    run([], ["", "test-only"])
+    check("direct", b"46.101.91.123")
+    run([], ["2", "test-only", "192.0.2.1"])
+    check("bridge", b"192.0.2.1")
+    run(["direct", "--dns", "192.0.2.2", "--reuse-wifi"], [])
+    check("direct", b"192.0.2.2")
+    for mode, (_, name, _, _) in cfg.MODES.items():
+        for wrong in cfg.DIST.glob("*.uf2"):
+            try:
+                cfg.prepare(mode, wrong)
+            except ValueError:
+                continue
+            raise AssertionError("Accepted a nonblank or mismatched template")
+print("Both templates, configuration fields and private outputs verified")

@@ -1,0 +1,49 @@
+# Building and testing
+
+For normal setup, [configure the included templates](README.md) and [apply the game patch](game/README.md). The remaining instructions are for development. Run commands from the repository root in Bash on Linux or WSL.
+
+## Optional Pico 2 W rebuild
+
+Install Git, Python 3, CMake, a native C/C++ compiler, Make, and an Arm bare-metal toolchain with newlib. The tested compiler was Arm GNU 14.2.1. Ensure `arm-none-eabi-gcc` is on PATH. A fresh example using the tested SDK revision is
+
+```sh
+git clone https://github.com/raspberrypi/pico-sdk.git ../pico-sdk
+export PICO_SDK_PATH="$(cd ../pico-sdk && pwd)"
+git -C "$PICO_SDK_PATH" checkout 079c6f39023649b154152db30f1d781e884879bc
+git -C "$PICO_SDK_PATH" submodule update --init lib/cyw43-driver lib/lwip lib/tinyusb
+bash firmware/build.sh bridge
+bash firmware/build.sh direct
+```
+
+The first build may download picotool. Use `PICOTOOL_FETCH_FROM_GIT_PATH` for an optional shared SDK build cache. The two CMake build directories default to build/bridge and build/direct. Set BUILD_DIR to change the build root and JOBS to control parallelism. Both builds target pico2_w with the standard wireless module.
+
+The build writes blank templates to `dist`. To use a local build, explicitly select its file. Without `--template`, setup always uses the bundled firmware and verifies its SHA-256.
+
+```sh
+python3 configure.py bridge --template dist/maple_net-template.uf2
+python3 configure.py direct --template dist/QuakeIII-Direct-template.uf2
+```
+
+The setup script modifies only the reserved configuration fields in the UF2 payload. An SSID is 1–32 encoded bytes and a WPA2 passphrase is 8–63 encoded bytes. **Flash the generated private UF2**, keeping a backup of the firmware it replaces. Templates contain no Wi-Fi configuration.
+
+## Host tests
+
+Use Linux with Python 3 and GCC. The direct test also needs the SDK checkout above. Run with assertions enabled.
+
+```sh
+python3 tests/test_configure.py
+python3 tests/test_protocol.py
+python3 tests/test_bridge.py
+bash tests/test_direct.sh
+```
+
+- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It covers both byte orders, retries, sequence wrap and close over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
+- The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
+- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 237 UDP round trips, maximum payload and redial.
+- Optional `bash tests/test_direct.sh --live` sends an actual DNS query and protocol 43 master request through host sockets. It depends on external servers and may fail independently of the offline tests.
+
+## Evidence and remaining tests
+
+Both modes reached an online Quake III game server in user hardware tests. The DreamPi test used the game browser. The direct implementation also returned 24 entries during a separate live host query. Server availability changes.
+
+For a new board or port, check controller input, browser refresh, joining, sustained play, idle time, hangup, repeated dials, link loss and recovery. Test VMU saves and other peripheral activity under load. Host tests cannot establish physical timing or frame-rate impact.
