@@ -30,6 +30,10 @@ static char *ip4addr_ntoa_r(int *ip,char *buf,int n){
 }
 static unsigned active;
 #ifdef MAPLE_DIRECT
+enum { LAN_DHCP,LAN_STATIC,LAN_UPNP };
+static struct {int mode;} lan;
+static bool ip_conflict;
+static const char *igd_status(void){return "PORT CONFLICT 7980";}
 static bool network_up,afo_active,afo_replied,carrier_lost,peer,dialing;
 #define MODE "direct"
 #else
@@ -93,6 +97,16 @@ int main(int argc,char **argv){
     draw_status("192.168.100.123","DREAMPI CONNECTED","PI 192.168.100.100",9485,150000);
 #endif
     assert(!memcmp(pixels,screen,sizeof(screen)));
+#ifdef MAPLE_DIRECT
+    lan.mode=LAN_UPNP;
+    sample(CYW43_LINK_UP,"upnp");
+    draw_status("192.168.100.123","PPP UP - AFO REPLY","PORT CONFLICT 7980",9485,150000);
+    assert(!memcmp(pixels,screen,sizeof(screen)));
+    lan.mode=LAN_STATIC;ip_conflict=true;
+    sample(CYW43_LINK_NOIP,"conflict");
+    draw_status(NULL,"IP CONFLICT","RETRY IN 30 SECONDS",0,0);
+    assert(!memcmp(pixels,screen,sizeof(screen)));
+#endif
     up.tail=down.head=0xffffffff;
     sample(CYW43_LINK_UP,"large");
     device=0;

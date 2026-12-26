@@ -105,6 +105,8 @@ static void __not_in_flash_func(bus_loop)(void){
 
 #ifdef MAPLE_DIRECT
 #include "direct.h"
+#include "lan.h"
+#include "upnp.h"
 #else
 #include "bridge.h"
 #endif
@@ -124,6 +126,7 @@ static bool wifi_ready(uint32_t now,int status){
         return true;
     }
     joined=false;
+    if(status==CYW43_LINK_NOIP)return false;
     if(!joining || now-started>=12000000u){
         joining=true;
         started=now;
@@ -144,6 +147,9 @@ int main(void){
         return 2;
     }
 #ifdef MAPLE_DIRECT
+    struct netif *sta=&cyw43_state.netif[CYW43_ITF_STA];
+    lan=lan_config.settings;
+    lan_start(sta);
     resolver=ip;
     afo_init();
 #endif
@@ -151,12 +157,16 @@ int main(void){
     for(;;){
         cyw43_arch_poll();
         uint32_t now=time_us_32();
+#ifdef MAPLE_DIRECT
+        lan_poll(sta);
+#endif
         int status=cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA);
         bool wifi=wifi_ready(now,status);
         unsigned id=requested_session(now);
 #ifdef MAPLE_DIRECT
         if(!wifi && active)disconnect_session(active);
         direct_poll(wifi?id:0,now);
+        if(lan.mode==LAN_UPNP)ig_poll(sta,wifi && id && id==active && network_up && afo_active);
         int led=wifi && (network_up || ((now>>(active?17:19))&1));
 #else
         bridge_poll(wifi,id,now,&ip);

@@ -32,15 +32,36 @@ def run(args, inputs):
 
 with tempfile.TemporaryDirectory() as folder:
     cfg.DIST = Path(folder) / "dist"
-    run([], ["", "test-only"])
+    run([], ["", "", "test-only"])
     check("direct", b"46.101.91.123")
     run([], ["2", "test-only", "192.0.2.1"])
     check("bridge", b"192.0.2.1")
-    run(["direct", "--dns", "192.0.2.2", "--reuse-wifi"], [])
+    run(["direct", "--network", "dhcp", "--dns", "192.0.2.2", "--reuse-wifi"], [])
     check("direct", b"192.0.2.2")
-    run(["direct", "--afo-server", "192.0.2.12", "--reuse-wifi"], [])
+    run(["direct", "--network", "dhcp", "--afo-server", "192.0.2.12", "--reuse-wifi"], [])
     custom = (cfg.DIST / cfg.MODES["direct"][1]).read_bytes()
     assert bytes(custom[i] for i in cfg.positions(custom, b"MAPLE-AFO-IP-01\0", 4)) == bytes([192,0,2,12])
+    def lan():
+        data = (cfg.DIST / cfg.MODES["direct"][1]).read_bytes()
+        return bytes(data[i] for i in cfg.positions(data, cfg.LAN_MARKER, cfg.LAN.size))
+
+    assert lan() == bytes(13)
+    run(["direct", "--network", "static", "--gateway", "192.0.2.1", "--reuse-wifi"], [])
+    assert lan() == bytes([1,192,0,2,98,255,255,255,0,192,0,2,1])
+    run(["direct", "--reuse-wifi"], ["1", "192.0.2.1", "", ""])
+    assert lan() == bytes([1,192,0,2,98,255,255,255,0,192,0,2,1])
+    run(["direct", "--network", "static", "--gateway", "192.0.2.129", "--netmask", "25",
+         "--ip", "192.0.2.200", "--reuse-wifi"], [])
+    assert lan() == bytes([1,192,0,2,200,255,255,255,128,192,0,2,129])
+    for bad in ("192.0.2.0", "192.0.2.1", "192.0.2.255", "198.51.100.2"):
+        try:
+            run(["direct", "--network", "static", "--gateway", "192.0.2.1",
+                 "--ip", bad, "--netmask", "24", "--reuse-wifi"], [])
+        except ValueError:
+            continue
+        raise AssertionError("Invalid static IP accepted")
+    run(["direct", "--reuse-wifi"], ["2"])
+    assert lan()==bytes([2])+bytes(12)
     for mode, (_, name, _, _) in cfg.MODES.items():
         for wrong in cfg.DIST.glob("*.uf2"):
             try:

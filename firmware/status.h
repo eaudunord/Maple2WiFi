@@ -16,11 +16,17 @@ static void panel_poll(uint32_t now,int status,unsigned id){
                               address,sizeof(address));
             state="WI-FI READY";detail="WAITING FOR GAME";
 #ifdef MAPLE_DIRECT
+            if(lan.mode==LAN_STATIC)state="STATIC IP READY";
+            if(lan.mode==LAN_UPNP)state="DHCP - UPNP ENABLED";
             if(id && active==id){
                 if(network_up){
                     state="PPP CONNECTED";
                     detail=afo_active?(afo_replied?"AFO REPLY - UDP 7980":"AFO TCP - UDP 7980"):
                                       "DIRECT LINK READY";
+                    if(afo_active && lan.mode==LAN_UPNP){
+                        if(afo_replied)state="PPP UP - AFO REPLY";
+                        detail=igd_status();
+                    }
                 }else if(carrier_lost){
                     state="NO CARRIER";detail="HANG UP AND REDIAL";
                 }else if(peer){
@@ -43,6 +49,12 @@ static void panel_poll(uint32_t now,int status,unsigned id){
 #endif
         }else if(status==CYW43_LINK_NOIP){
             state="WI-FI CONNECTED";detail="WAITING FOR DHCP";
+#ifdef MAPLE_DIRECT
+            if(lan.mode==LAN_STATIC){
+                state=ip_conflict?"IP CONFLICT":"CHECKING STATIC IP";
+                detail=ip_conflict?"RETRY IN 30 SECONDS":"ARP PROBE";
+            }
+#endif
         }else if(status==CYW43_LINK_BADAUTH){
             state="WI-FI AUTH FAILED";detail="CHECK PASSWORD";
         }else if(status==CYW43_LINK_NONET){

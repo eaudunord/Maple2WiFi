@@ -2,6 +2,22 @@
 
 Use this mode to play Quake III or Alien Front Online without a DreamPi. The Pico answers Hayes commands, negotiates PPP with the Dreamcast and sends UDP traffic through its own Wi-Fi interface.
 
+## LAN setup
+
+Choose the Pico's Wi-Fi configuration after choosing Direct Wi-Fi. Leave the console's dial-up IP on automatic. No game repatch is needed when switching modes.
+
+1. **Static IP + manual port forwarding or DMZ** works with existing DreamPi forwards. Enter your router's LAN IPv4 address and subnet mask (default /24). The script suggests the same first three octets ending in `.98` when valid. Change it if your DreamPi used another address. Exclude the chosen IP from the DHCP pool and make sure no device or active DreamPi session uses it. The Pico checks for ARP conflicts on each join, but a sleeping device may go undetected. Configure the router yourself. Prefer a single game rule because DMZ exposes unrelated ports too.
+2. **DHCP + UPnP** requests only UDP 7980 when Alien Front Online contacts its server. Use this on a trusted LAN with UPnP already enabled. Quake III sends no mapping requests.
+3. **Plain DHCP** is the default. It leaves the router alone. For manual forwarding, reserve the Pico address on the router.
+
+Command-line equivalents are `python3 configure.py direct --network static --gateway ROUTER_IP`, `--network upnp` and `--network dhcp`. Replace ROUTER_IP with the router's address. With an explicit gateway, static mode defaults to /24 and .98. Override with `--netmask` and `--ip` as needed.
+
+### UPnP limits
+
+The Pico queries the DHCP gateway before adding a mapping. It leaves reported existing rules in place. A matching rule shows **PORT ALREADY SET**. A different destination shows **PORT CONFLICT 7980**. Some routers hide manual forwards from UPnP, so use static mode if you already have a rule. The Pico requests a 600-second lease, verifies the mapping and rechecks ownership before renewal. On hangup it stops renewing and lets the lease expire. It never requests a permanent rule or sends a delete.
+
+Discovery and control require a compatible IPv4 UPnP IGD gateway with HTTP endpoints on its own IP. Unsupported replies, timeouts or refused leases can show **MANUAL UDP 7980**. Use a manual forward in that case. A verified router entry does not prove Internet reachability through another NAT.
+
 ## Alien Front Online
 
 Use the [AFO instructions](game/ALIEN_FRONT.md) for the game patch, router rule and server override. The direct firmware filename retains Quake III for compatibility. Both games use this same firmware.

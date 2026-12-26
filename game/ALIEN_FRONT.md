@@ -4,11 +4,11 @@
 
 1. Apply [AlienFrontOnline-Maple.dcp](../patches/AlienFrontOnline-Maple.dcp) using the [patching guide](../patches/README.md). The tested source is the original five-track US GDI.
 2. [Configure the adapter](../README.md) with the current firmware. The direct file is still called `PRIVATE-QuakeIII-Direct.uf2`. Older Quake-only builds lack the AFO redirect.
-3. Set one router rule for **UDP 7980 external to UDP 7980 internal**. Reserve the destination address so the rule keeps working. See the [Dreamcast Live port list](https://dreamcastlive.net/connection-guide/).
+3. For manual setup, set one router rule for **UDP 7980 external to UDP 7980 internal**. Reserve the destination address so the rule keeps working. See the [Dreamcast Live port list](https://dreamcastlive.net/connection-guide/).
 
 | Mode | LAN target |
 | --- | --- |
-| Direct Wi-Fi | The Pico 2 W's Wi-Fi IPv4 address. Use the large address on the OLED or look for `maple2wifi` in the DHCP client list. The private PPP address 10.77.0.2 is behind the Pico. |
+| Direct Wi-Fi | The Pico 2 W's Wi-Fi IPv4 address. Use the large address on the OLED. [Static mode](../DIRECT.md#lan-setup) can reuse a free DreamPi address. With DHCP + UPnP, skip manual setup and check the OLED during login. The private PPP address 10.77.0.2 is behind the Pico. |
 | DreamPi bridge | The Dreamcast's LAN-side PPP address assigned by DreamPi with proxy ARP. Check DreamPi's log for the Dreamcast IP. Keep DreamPi's AFO TCP redirect active. |
 
 4. Use controller A and adapter D. Select **Online**. Use a normal length dial number such as `1111111`. If the game returns to the menu, check the ISP profile using PlanetWeb or 4x4 Evolution. See [Dreamcast Live troubleshooting](https://dreamcastlive.net/troubleshooting/).

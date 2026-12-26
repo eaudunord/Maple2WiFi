@@ -39,7 +39,7 @@ This standalone firmware replaces the adapter's controller, VMU and Bluetooth fu
    | --- | --- |
    | `py configure.py` | `python3 configure.py` |
 
-4. Press **Enter** for Direct Wi-Fi or type **2** for DreamPi. Enter the Wi-Fi name and WPA2 passphrase. The password stays hidden. Bridge mode also asks for the DreamPi's LAN IPv4 address. The script works offline and creates `dist` automatically. Running it again replaces the private file for that mode.
+4. Press **Enter** for Direct Wi-Fi or type **2** for DreamPi. For Direct Wi-Fi, [choose a network option](DIRECT.md#lan-setup). Use **1** for a static address with manual forwarding or DMZ, **2** for DHCP with experimental UPnP, or **3** (default) for plain DHCP. Enter the Wi-Fi name and WPA2 passphrase. The password stays hidden. Bridge mode also asks for the DreamPi's LAN IPv4 address. The script works offline and creates `dist` automatically. Running it again replaces the private file for that mode.
 5. Disconnect the adapter from the Dreamcast. Hold **BOOTSEL** while connecting USB to the computer. Release it when the boot drive appears. Copy only the **PRIVATE** file printed by the script to the drive.
 
    | Mode | Generated file to flash |
@@ -51,7 +51,7 @@ This standalone firmware replaces the adapter's controller, VMU and Bluetooth fu
 
 No SDK, compiler or Python packages are needed for setup. The [direct template](firmware/templates/QuakeIII-Direct-template.uf2) and [bridge template](firmware/templates/maple_net-template.uf2) have empty settings. Flash only the generated file. If a template check fails, extract a fresh copy of the entire ZIP.
 
-The Pico advertises `maple2wifi` over DHCP. [Alien Front Online](game/ALIEN_FRONT.md) needs UDP 7980 forwarded to the correct LAN address for the selected mode.
+When using DHCP the Pico advertises `maple2wifi` over DHCP. [Alien Front Online](game/ALIEN_FRONT.md) needs UDP 7980 forwarded to the correct LAN address for the selected mode.
 
 ## OLED status
 
@@ -63,6 +63,10 @@ The top line shows `maple2wifi` and the mode. The large address is always the Pi
 | --- | --- |
 | SETUP NEEDED | Run the configuration script and flash the private UF2. |
 | WI-FI AUTH FAILED / NETWORK NOT FOUND | Check the passphrase, network name and 2.4 GHz coverage. |
+| CHECKING STATIC IP / STATIC IP READY | The Pico probes the address before using it. |
+| IP CONFLICT | Another device answered. The Pico retries after 30 seconds. |
+| UPNP 7980 OK / PORT ALREADY SET | The router reported a new or existing mapping to the Pico. |
+| PORT CONFLICT 7980 / MANUAL UDP 7980 | Check the router rule and the Pico address. See [LAN setup](DIRECT.md#lan-setup). |
 | WAITING FOR DHCP | The Pico has associated and needs a LAN address. |
 | WAITING FOR GAME | Wi-Fi is ready. Start the patched game's online mode. |
 | NEGOTIATING PPP / PPP CONNECTED | The direct adapter is negotiating or has established the console link. Game login is a separate step. |

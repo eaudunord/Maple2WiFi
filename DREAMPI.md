@@ -2,6 +2,8 @@
 
 This firmware passes the game's raw Hayes and PPP bytes through a single TCP connection to a Linux pseudo-terminal (PTY). Your existing modem responder and pppd handle the session. The included bridge and optional probe use only the Python standard library.
 
+The bridge always uses DHCP for the Pico. DreamPi assigns the console a separate LAN address, often ending in `.98`. Avoid running a direct adapter at that address while DreamPi uses it.
+
 For [Alien Front Online](game/ALIEN_FRONT.md), keep the DreamPi TCP redirect enabled and forward UDP 7980 to the Dreamcast PPP client address on the LAN.
 
 ## Bring up the link

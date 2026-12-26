@@ -13,9 +13,9 @@ DIST = ROOT / "dist"
 TEMPLATES = ROOT / "firmware" / "templates"
 MODES = {
     "direct": ("QuakeIII-Direct-template.uf2", "PRIVATE-QuakeIII-Direct.uf2",
-               b"MAPLE-DIRECT-01\0", "2990ce04c38b7412c425ccc24e7864d53ef3974a39cae9d9ca0de926ef55228a"),
+               b"MAPLE-DIRECT-01\0", "08aff3d42ffc94f2e2d8e1f8ef395324ad0fefd69f9183a39b8b144c69181dc7"),
     "bridge": ("maple_net-template.uf2", "PRIVATE-Pico2W.uf2",
-               b"MAPLE-NET-CFG01\0", "fdbd48fdff07487af38488b67c4a83330e2dd50909d6edafc8692321416c9595"),
+               b"MAPLE-NET-CFG01\0", "9f086e98194445be26422207bdf15f97e3def67e74b96035f34b4904fa3f7b0e"),
 }
 FIELDS = struct.Struct("33s65s16s")
 
@@ -81,9 +81,68 @@ def save(path, data):
             tmp.unlink()
 
 
+LAN_MARKER = b"MAPLE-LAN-CFG01\0"
+LAN = struct.Struct("B4s4s4s")
+
+
+def lan_settings(args):
+    network = args.network
+    if not network:
+        print("1. Static IP + manual port forwarding or router DMZ")
+        print("2. DHCP + UPnP (request UDP 7980 only during Alien Front Online)")
+        print("3. DHCP without UPnP (original behaviour)")
+        choice = input("Direct networking [3]: ").strip()
+        network = {"1": "static", "2": "upnp", "3": "dhcp", "": "dhcp"}.get(choice)
+        if not network:
+            raise ValueError("Choose 1, 2 or 3")
+    if network != "static":
+        if any(v is not None for v in (args.ip, args.gateway, args.netmask)):
+            raise ValueError("--ip, --gateway and --netmask require static networking")
+        return LAN.pack(2 if network == "upnp" else 0, b"", b"", b"")
+
+    print("Use an unused address outside the DHCP pool. Disconnect any DreamPi session using it.")
+    print("Set forwarding on the router yourself. Prefer a game-specific rule over DMZ.")
+    gateway = ipaddress.IPv4Address(args.gateway or input("Router LAN IPv4 address: ").strip())
+    mask = args.netmask
+    if not mask and not args.gateway:
+        mask = input("Subnet mask [255.255.255.0]: ").strip()
+    mask = mask or "255.255.255.0"
+    subnet = ipaddress.IPv4Network(f"{gateway}/{mask}", strict=False)
+    suggestion = ipaddress.IPv4Address((int(gateway) & ~255) | 98)
+
+    def usable(ip):
+        return (ip in subnet and ip not in (subnet.network_address, subnet.broadcast_address)
+                and not (ip.is_multicast or ip.is_loopback or ip.is_reserved or ip.is_unspecified
+                         or ip.is_link_local) and ip.packed[0] != 0)
+
+    if not usable(gateway):
+        raise ValueError("Invalid router address or mask")
+    default = str(suggestion) if usable(suggestion) and suggestion != gateway else ""
+    prompt = f"Pico LAN IPv4 [{default}]: " if default else "Pico LAN IPv4: "
+    ip = ipaddress.IPv4Address(args.ip or (default if args.gateway else input(prompt).strip() or default))
+    if ip == gateway or not usable(ip):
+        raise ValueError("Choose a different host address on the router's subnet")
+    print("Direct mode will use", ip, "with manual router rules.")
+    return LAN.pack(1, ip.packed, subnet.netmask.packed, gateway.packed)
+
+
+def set_lan(data, settings):
+    indexes = positions(data, LAN_MARKER, LAN.size)
+    if any(data[i] for i in indexes):
+        raise ValueError("Network settings already populated")
+    for i, byte in zip(indexes, settings):
+        data[i] = byte
+    if bytes(data[i] for i in indexes) != settings:
+        raise ValueError("LAN settings verification failed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", nargs="?", choices=MODES)
+    parser.add_argument("--network", choices=("static", "upnp", "dhcp"), help="Direct Wi-Fi address and forwarding mode")
+    parser.add_argument("--gateway", help="Static mode router IPv4 address")
+    parser.add_argument("--ip", help="Static mode Pico IPv4 address")
+    parser.add_argument("--netmask", help="Static subnet mask or prefix length")
     parser.add_argument("--afo-server", type=ipaddress.IPv4Address, help="Override Alien Front Online server IPv4 address")
     parser.add_argument("--dns", help="Direct mode DNS IPv4 address")
     parser.add_argument("--reuse-wifi", action="store_true", help="Use Wi-Fi settings from a previous bridge setup for direct mode")
@@ -97,7 +156,11 @@ def main():
             raise ValueError("Choose 1 or 2")
     if mode == "bridge" and (args.dns is not None or args.reuse_wifi or args.afo_server):
         parser.error("--dns, --afo-server and --reuse-wifi require direct mode")
+    if mode == "bridge" and any(v is not None for v in (args.network, args.ip, args.gateway, args.netmask)):
+        parser.error("DreamPi handles forwarding in bridge mode. Use a separate DHCP lease for the Pico.")
     raw, offsets = prepare(mode, args.template)
+    if mode == "direct":
+        settings = lan_settings(args)
     if args.reuse_wifi:
         _, previous, marker, _ = MODES["bridge"]
         old = (DIST / previous).read_bytes()
@@ -113,6 +176,8 @@ def main():
         address = input("DreamPi LAN IPv4 address: ").strip()
     path = DIST / MODES[mode][1]
     data = personalize(raw, offsets, ssid, password, address)
+    if mode == "direct":
+        set_lan(data, settings)
     if args.afo_server:
         for i, octet in zip(positions(raw, b"MAPLE-AFO-IP-01\0", 4), args.afo_server.packed):
             data[i] = octet
