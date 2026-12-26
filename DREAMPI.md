@@ -2,9 +2,11 @@
 
 This firmware passes the game's raw Hayes and PPP bytes through a single TCP connection to a Linux pseudo-terminal (PTY). Your existing modem responder and pppd handle the session. The included bridge and optional probe use only the Python standard library.
 
+For [Alien Front Online](game/ALIEN_FRONT.md), keep the DreamPi TCP redirect enabled and forward UDP 7980 to the Dreamcast PPP client address on the LAN.
+
 ## Bring up the link
 
-1. [Apply the game patch](game/README.md) and reserve the Pi's LAN IPv4 address. Follow the [firmware setup](README.md), choose **2** for DreamPi and flash `dist/PRIVATE-Pico2W.uf2`.
+1. [Apply the game patch](patches/README.md) and reserve the Pi's LAN IPv4 address. Follow the [firmware setup](README.md), choose **2** for DreamPi and flash `dist/PRIVATE-Pico2W.uf2`.
 2. Copy the dreampi directory to the Pi. From its parent directory run the listener below. Replace PI_ADDRESS and PICO_ADDRESS with their respective LAN IPv4 addresses.
 
 ```sh

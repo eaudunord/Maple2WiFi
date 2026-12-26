@@ -8,18 +8,18 @@ Maple2WiFi demonstrates how the Dreamcast Maple bus can provide a network connec
 
 The goal is for the Dreamcast community to take this work further. Fork the project, improve the firmware, port it to other adapters or add support for another game. Contributions, independent implementations and commercial integrations are welcome. The [Maple protocol and porting notes](PROTOCOL.md) are a good place to start.
 
-**Firmware test status** — The current templates include session recovery changes tested on the host. Hardware confirmation applies to the original builds. Keep your last working private UF2 for rollback. The game patch is unchanged.
+**Firmware test status** — The current templates include session recovery changes tested on the host. Hardware confirmation applies to the original builds. Keep your last working private UF2 for rollback. The Quake III patch is unchanged. Alien Front Online is an experimental US v1.000 port awaiting its first console test.
 
 ## Networking modes
 
-Both modes use **the same game patch**. Switch modes by changing the Pico firmware.
+Each [game patch](patches/README.md) works with either mode. Switch modes by changing the Pico firmware.
 
 | Mode | Where PPP ends | What you need |
 | --- | --- | --- |
 | [Direct Wi-Fi](DIRECT.md) | Pico 2 W | Wi-Fi and a router. Start here for Quake III. |
 | [DreamPi bridge](DREAMPI.md) | DreamPi | A Linux host running the bridge, a Hayes responder and pppd. |
 
-In both modes, choose **Internet Game** and use the dial-up account. The game still runs its original modem commands and PPP stack. This prototype does not enable Quake III's broadband adapter menu.
+Select **Internet Game** in Quake III or **Online** in Alien Front Online. Both use dial-up settings and keep the original modem commands and PPP stack. This prototype does not enable Quake III's broadband adapter menu.
 
 ## Hardware
 
@@ -27,12 +27,12 @@ In both modes, choose **Internet Game** and use the dial-up account. The game st
 - [Pico2Maple wiring reference](https://github.com/cluoma/Pico2Maple-fw) with Maple lines on GP16 and GP17. Grounding GP15 selects GP6 and GP7. Both layouts assume the standard onboard Pico 2 W radio.
 - A 2.4 GHz Wi-Fi network with WPA2 personal authentication.
 
-This standalone firmware replaces the adapter's controller, VMU and Bluetooth functions while installed. Save your original firmware for rollback. Other games, USB4Maple and BlueRetro hardware would require separate ports.
+This standalone firmware replaces the adapter's controller, VMU and Bluetooth functions while installed. Save your original firmware for rollback. Additional games, USB4Maple and BlueRetro hardware would require separate ports.
 
 ## Quick start
 
 1. Download the repository ZIP from **Code → Download ZIP** and extract it if you haven't already. Keep the folders together. Both blank Pico 2 W templates are included.
-2. [Apply the included QuakeIII-Maple.dcp](game/README.md) to a clean US disc image using Universal Dreamcast Patcher. The game needs no compiler or command-line tools. If you already use the working Maple image, keep it.
+2. [Choose the matching DCP](patches/README.md) and apply it to a clean US disc image using Universal Dreamcast Patcher. The game needs no compiler or command-line tools. If you already use the working Maple image, keep it.
 3. Install [Python 3](https://www.python.org/downloads/) if needed. Open a terminal in the folder containing [configure.py](configure.py). Run one command.
 
    | Windows PowerShell | macOS or Linux |
@@ -51,9 +51,11 @@ This standalone firmware replaces the adapter's controller, VMU and Bluetooth fu
 
 No SDK, compiler or Python packages are needed for setup. The [direct template](firmware/templates/QuakeIII-Direct-template.uf2) and [bridge template](firmware/templates/maple_net-template.uf2) have empty settings. Flash only the generated file. If a template check fails, extract a fresh copy of the entire ZIP.
 
+The Pico advertises `maple2wifi` over DHCP. [Alien Front Online](game/ALIEN_FRONT.md) needs UDP 7980 forwarded to the correct LAN address for the selected mode.
+
 ## Sharing safely
 
-The [included DCP](game/QuakeIII-Maple.dcp) contains one xdelta patch. Older full-file DCPs contain the game executable and must stay private. Personalized firmware contains the SSID and passphrase in plaintext. Keep private UF2 files, disc images and local build reports out of shared archives. To share only version-controlled files, use a Git archive from a reviewed commit.
+Each [included DCP](patches/README.md) contains one xdelta patch. Older full-file DCPs contain the game executable and must stay private. Personalized firmware contains the SSID and passphrase in plaintext. Keep private UF2 files, disc images and local build reports out of shared archives. To share only version-controlled files, use a Git archive from a reviewed commit.
 
 ```sh
 git archive --format=zip --prefix=Maple2WiFi/ -o Maple2WiFi-source.zip HEAD

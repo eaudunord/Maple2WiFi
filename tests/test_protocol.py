@@ -4,8 +4,8 @@ import subprocess,tempfile
 s=Path('game/maple.c').read_text()
 s=s.replace('#define REG(a) (*(volatile U *)(a))','''
 static U list[3072],ctxbuf[1200],mode;
-#define REG(a) ((a)==0x8c53b168?(U)ctxbuf:(a)==0xa05f6ce8?mode:*(U*)(a))
-''').replace('((U)dma|0x20000000)','dma').replace('TIMER(1,pump);','').replace('TIMER(0,0);','')
+#define REG(a) ((a)==CONTEXT?(U)ctxbuf:(a)==0xa05f6ce8?mode:*(U*)(a))
+''').replace('((U)dma|DMA_ALIAS)','dma').replace('TIMER(1,pump);','').replace('TIMER(0,0);','')
 s='\n'.join(l for l in s.splitlines() if '__asm__' not in l)
 s+=r'''
 #include <assert.h>
@@ -105,5 +105,6 @@ int main(void){
 s=s.replace('#include "firmware/link.h"','#define put put_ring\n#include "firmware/link.h"\n#undef put')
 with tempfile.TemporaryDirectory() as d:
     exe=d+'/test'
-    subprocess.run(['gcc','-I.','-O2','-no-pie','-Wno-pointer-to-int-cast','-Wno-int-to-pointer-cast','-x','c','-','-o',exe],input=s,text=True,check=True)
-    subprocess.run([exe],check=True)
+    for defs in ([],["-DALIEN_FRONT"]):
+        subprocess.run(['gcc',*defs,'-I.','-O2','-no-pie','-Wno-pointer-to-int-cast','-Wno-int-to-pointer-cast','-x','c','-','-o',exe],input=s,text=True,check=True)
+        subprocess.run([exe],check=True)

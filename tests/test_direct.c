@@ -84,6 +84,81 @@ static void packet(unsigned id,int port,unsigned n,unsigned server,const uint8_t
     for(int i=0;i<50 && rx_count==old;i++)tick(id);
     assert(rx_count==old+1);udp_remove(s);
 }
+// Build an IP packet on a simulated NIC and inject its bytes into Wi-Fi.
+static void from_wifi(const ip_addr_t *src,uint16_t sport,uint16_t dport,bool tcp){
+    struct netif sim={0};
+    sim.output=capture;sim.mtu=1500;
+    const ip_addr_t *dst=netif_ip4_addr(&wifi);
+    struct pbuf *b=pbuf_alloc(PBUF_IP,tcp?20:12,PBUF_RAM);
+    assert(b);
+    memset(b->payload,0,b->len);
+    if(tcp){
+        struct tcp_hdr *t=b->payload;
+        t->src=lwip_htons(sport);t->dest=lwip_htons(dport);
+        TCPH_HDRLEN_FLAGS_SET(t,5,TCP_SYN|TCP_ACK);
+        t->chksum=inet_chksum_pseudo(b,IP_PROTO_TCP,20,src,dst);
+    }else{
+        struct udp_hdr *u=b->payload;
+        u->src=lwip_htons(sport);u->dest=lwip_htons(dport);u->len=lwip_htons(12);
+        memcpy((uint8_t*)b->payload+8,"peer",4);
+        u->chksum=inet_chksum_pseudo(b,IP_PROTO_UDP,12,src,dst);
+    }
+    assert(ip4_output_if_src(b,src,dst,64,0,tcp?IP_PROTO_TCP:IP_PROTO_UDP,&sim)==ERR_OK);
+    pbuf_free(b);
+    b=pbuf_alloc(PBUF_RAW,size,PBUF_RAM);
+    assert(b && pbuf_take(b,wire,size)==ERR_OK);
+    size=0;ip4_input(b,&wifi);
+}
+
+static void check_tcp_wire(ip_addr_t src,ip_addr_t dst,unsigned sport,unsigned dport){
+    assert(size==40 && !inet_chksum(wire,20));
+    assert(!memcmp(wire+12,&src,4) && !memcmp(wire+16,&dst,4));
+    assert(wire[20]*256u+wire[21]==sport && wire[22]*256u+wire[23]==dport);
+    struct pbuf *b=pbuf_alloc(PBUF_RAW,20,PBUF_RAM);
+    assert(b && pbuf_take(b,wire+20,20)==ERR_OK);
+    assert(!inet_chksum_pseudo(b,IP_PROTO_TCP,20,&src,&dst));
+    pbuf_free(b);
+}
+
+static void check_afo(unsigned id){
+    clear_ports();
+    assert(!afo_active);
+    ip_addr_t old,opponent;
+    IP4_ADDR(&old,63,251,242,131);IP4_ADDR(&opponent,192,0,2,91);
+    struct pbuf *b=pbuf_alloc(PBUF_IP,20,PBUF_RAM);
+    assert(b);
+    struct tcp_hdr *t=b->payload;
+    memset(t,0,20);
+    t->src=lwip_htons(12345);t->dest=lwip_htons(8080);
+    TCPH_HDRLEN_FLAGS_SET(t,5,TCP_SYN);
+    t->chksum=inet_chksum_pseudo(b,IP_PROTO_TCP,20,&console,&old);
+    size=0;
+    assert(ip4_output_if_src(b,&console,&old,64,0,IP_PROTO_TCP,&dc)==ERR_OK);
+    pbuf_free(b);
+    for(int i=0;i<50 && !size;i++)tick(id);
+    assert(afo_active && size==40);
+    uint16_t port=wire[20]*256u+wire[21];
+    check_tcp_wire(*netif_ip4_addr(&wifi),afo_server,port,8080);
+    // Inspect replies just before PPP framing.
+    netif_output_fn saved=serial_net.output;
+    serial_net.output=capture;
+    from_wifi(&afo_server,8080,port+1,true);
+    assert(!size);
+    from_wifi(&afo_server,8080,port,true);
+    check_tcp_wire(old,console,8080,12345);
+    // Even a full browser table must not evict the reserved port.
+    for(unsigned j=1;j<=SLOTS+1;j++)assert(port_for(j,ms++));
+    from_wifi(&opponent,30123,7980,false);
+    assert(size==32 && !memcmp(wire+28,"peer",4));
+    assert(!memcmp(wire+16,&console,4) && !memcmp(wire+12,&opponent,4));
+    assert(wire[22]*256+wire[23]==7980);
+    serial_net.output=saved;
+    assert(port_for(7980,ms)->socket->local_port==7980);
+    clear_ports();
+    assert(!afo_active && !flows[0].wan_port);
+    puts("AFO TCP redirect, return path, inbound UDP 7980 and teardown passed");
+}
+
 static void check_invalid(void){
     // Bad UDP checksum in an otherwise valid packet. Must not open a mapping.
     clear_ports();
@@ -143,6 +218,7 @@ static void live_browser(unsigned id){
 }
 int main(int argc,char **argv){
     lwip_init();
+    afo_init();
     ip_addr_t ip,mask,gw;
     IP4_ADDR(&ip,198,51,100,11);IP4_ADDR(&mask,255,255,255,0);IP4_ADDR(&gw,198,51,100,1);
     IP4_ADDR(&resolver,46,101,91,123);
@@ -164,7 +240,7 @@ int main(int argc,char **argv){
         packet(id,53,37,1,NULL,NULL);
         packet(id,27950,70,2,NULL,NULL);
         for(unsigned i=3;i<80;i++)packet(id,27960,i==3?1472:110,i,NULL,NULL);
-        if(id==1){check_invalid();check_browser(id);}
+        if(id==1){check_afo(id);check_invalid();check_browser(id);}
         if(id==2){
             // Lose the carrier mid-game without a PPP termination handshake.
             direct_poll(0,ms*1000);

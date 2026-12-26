@@ -38,6 +38,9 @@ with tempfile.TemporaryDirectory() as folder:
     check("bridge", b"192.0.2.1")
     run(["direct", "--dns", "192.0.2.2", "--reuse-wifi"], [])
     check("direct", b"192.0.2.2")
+    run(["direct", "--afo-server", "192.0.2.12", "--reuse-wifi"], [])
+    custom = (cfg.DIST / cfg.MODES["direct"][1]).read_bytes()
+    assert bytes(custom[i] for i in cfg.positions(custom, b"MAPLE-AFO-IP-01\0", 4)) == bytes([192,0,2,12])
     for mode, (_, name, _, _) in cfg.MODES.items():
         for wrong in cfg.DIST.glob("*.uf2"):
             try:

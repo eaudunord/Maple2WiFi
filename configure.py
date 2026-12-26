@@ -13,14 +13,14 @@ DIST = ROOT / "dist"
 TEMPLATES = ROOT / "firmware" / "templates"
 MODES = {
     "direct": ("QuakeIII-Direct-template.uf2", "PRIVATE-QuakeIII-Direct.uf2",
-               b"MAPLE-DIRECT-01\0", "02975a4785e82ca2d64e63a18a8280f9752b048e85a55dcd0017b810612ebdf3"),
+               b"MAPLE-DIRECT-01\0", "aa25c5558312079f42bffca2e51189634881f172b885fde0c8a443a23648fce0"),
     "bridge": ("maple_net-template.uf2", "PRIVATE-Pico2W.uf2",
-               b"MAPLE-NET-CFG01\0", "c9ef15ca55064934bfa32b1c11549608fd91b6530ee00871c54d80b55bf977a8"),
+               b"MAPLE-NET-CFG01\0", "a5d1b71b697fe4986772e5248264b12589a4fc699d9ea6d493dc60c1d21c6fb7"),
 }
 FIELDS = struct.Struct("33s65s16s")
 
 
-def positions(raw, marker):
+def positions(raw, marker, length=FIELDS.size):
     """Map reserved flash bytes to file offsets, skipping UF2 block headers."""
     if not raw or len(raw) % 512:
         raise ValueError("Truncated UF2")
@@ -38,9 +38,9 @@ def positions(raw, marker):
     if flash.count(marker) != 1:
         raise ValueError("Wrong firmware type")
     start = flash.index(marker) + len(marker)
-    if start + FIELDS.size > len(flash):
+    if start + length > len(flash):
         raise ValueError("Incomplete settings area")
-    return [blocks[j // 256] + j % 256 for j in range(start, start + FIELDS.size)]
+    return [blocks[j // 256] + j % 256 for j in range(start, start + length)]
 
 
 def prepare(mode, custom=None):
@@ -84,18 +84,19 @@ def save(path, data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", nargs="?", choices=MODES)
+    parser.add_argument("--afo-server", type=ipaddress.IPv4Address, help="Override Alien Front Online server IPv4 address")
     parser.add_argument("--dns", help="Direct mode DNS IPv4 address")
     parser.add_argument("--reuse-wifi", action="store_true", help="Use Wi-Fi settings from a previous bridge setup for direct mode")
     parser.add_argument("--template", type=Path, help="Use a trusted local build instead of the bundled template")
     args = parser.parse_args()
     mode = args.mode
     if not mode:
-        choice = input("1. Direct Wi-Fi (Quake III)\n2. DreamPi bridge\nChoose 1 or 2 [1]: ").strip()
+        choice = input("1. Direct Wi-Fi (Quake III / Alien Front Online)\n2. DreamPi bridge\nChoose 1 or 2 [1]: ").strip()
         mode = {"": "direct", "1": "direct", "2": "bridge"}.get(choice)
         if not mode:
             raise ValueError("Choose 1 or 2")
-    if mode == "bridge" and (args.dns is not None or args.reuse_wifi):
-        parser.error("--dns and --reuse-wifi require direct mode")
+    if mode == "bridge" and (args.dns is not None or args.reuse_wifi or args.afo_server):
+        parser.error("--dns, --afo-server and --reuse-wifi require direct mode")
     raw, offsets = prepare(mode, args.template)
     if args.reuse_wifi:
         _, previous, marker, _ = MODES["bridge"]
@@ -111,7 +112,11 @@ def main():
     if mode == "bridge":
         address = input("DreamPi LAN IPv4 address: ").strip()
     path = DIST / MODES[mode][1]
-    save(path, personalize(raw, offsets, ssid, password, address))
+    data = personalize(raw, offsets, ssid, password, address)
+    if args.afo_server:
+        for i, octet in zip(positions(raw, b"MAPLE-AFO-IP-01\0", 4), args.afo_server.packed):
+            data[i] = octet
+    save(path, data)
     print("Verified private firmware. Flash this file using BOOTSEL:", path)
     print("Keep it private. It contains your Wi-Fi credentials.")
 

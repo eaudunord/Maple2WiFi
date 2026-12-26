@@ -1,6 +1,6 @@
 # Building and testing
 
-For normal setup, [configure the included templates](README.md) and [apply the game patch](game/README.md). The remaining instructions are for development. Run commands from the repository root in Bash on Linux or WSL.
+For normal setup, [configure the included templates](README.md) and [apply the game patch](patches/README.md). The remaining instructions are for development. Run commands from the repository root in Bash on Linux or WSL.
 
 ## Optional Pico 2 W rebuild
 
@@ -38,10 +38,10 @@ bash tests/test_tcp.sh
 bash tests/test_direct.sh
 ```
 
-- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
+- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It runs both game variants and covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
 - The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
 - The TCP test runs the firmware bridge against a real lwIP loopback listener. It covers delayed startup, clock and ring wrap, remote close, simulated Wi-Fi loss and redial.
-- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 367 offline UDP round trips, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
+- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 367 offline UDP round trips, synthetic AFO TCP translation and incoming UDP 7980, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
 - Optional `bash tests/test_direct.sh --live` sends an actual DNS query and protocol 43 master request through host sockets. It depends on external servers and may fail independently of the offline tests.
 
 ## Evidence and remaining tests

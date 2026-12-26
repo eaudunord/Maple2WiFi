@@ -1,4 +1,4 @@
-// Quake III USA, Katana DTE API. Timer owns tx.w/rx.r, list builder owns tx.r/rx.w.
+// Quake III and Alien Front Online USA, Katana DTE API. Timer owns tx.w/rx.r, list builder owns tx.r/rx.w.
 typedef unsigned int U;
 typedef unsigned char B;
 typedef struct {B *buf; U len;} Transfer;
@@ -10,7 +10,16 @@ static volatile U state,closing;
 static U session,seq,op,count,credit;
 static U dma[264] __attribute__((aligned(32)));
 #define REG(a) (*(volatile U *)(a))
-#define TIMER ((void (*)(char,void (*)(void)))0x8c1323e0)
+#ifdef ALIEN_FRONT
+#define CONTEXT 0x0ccc998c
+#define DMA_ALIAS 0xa0000000
+#define TIMER_ADDR 0x0c20b5fc
+#else
+#define CONTEXT 0x8c53b168
+#define DMA_ALIAS 0x20000000
+#define TIMER_ADDR 0x8c1323e0
+#endif
+#define TIMER ((void (*)(char,void (*)(void)))TIMER_ADDR)
 static U min(U a,U b){return a<b?a:b;}
 static U order(U x,U swap){return swap?__builtin_bswap32(x):x;}
 static void pump(void){
@@ -59,7 +68,7 @@ int dte_event(void *unused){return 0;}
 
 // Called in place of the final EOL setter at 8c128c50. Previous DMA is idle.
 int finalize(void){
-    U ctx=REG(0x8c53b168);
+    U ctx=REG(CONTEXT);
     volatile U *last=(volatile U*)REG(ctx+0xfcc);
     *last|=0x80000000;
     if(!state)return 0;
@@ -71,7 +80,7 @@ int finalize(void){
     volatile U *d=last+words;
 
     U swap=!(REG(0xa05f6ce8)&1);
-    volatile U *r=(volatile U*)((U)dma|0x20000000);
+    volatile U *r=(volatile U*)((U)dma|DMA_ALIAS);
     U key=(session<<16)|seq;
     if(op && order(r[1],swap)==key){
         U h=order(r[0],swap),control=order(r[2],swap),m=(control>>16)&255;

@@ -1,12 +1,12 @@
 # Patch Quake III Arena (USA)
 
-**[QuakeIII-Maple.dcp](QuakeIII-Maple.dcp)** works with both Direct Wi-Fi and DreamPi bridge firmware. Use the same patched disc when switching modes. If you already have the working Maple image, no update is needed.
+**[QuakeIII-Maple.dcp](../patches/QuakeIII-Maple.dcp)** works with both Direct Wi-Fi and DreamPi bridge firmware. Use the same patched disc when switching modes. If you already have the working Maple image, no update is needed.
 
 ## Apply with Universal Dreamcast Patcher
 
 1. Download [Universal Dreamcast Patcher](https://github.com/DerekPascarella/UniversalDreamcastPatcher/releases/latest) for your platform. Open it and select **Apply Patch**.
 2. For **Source disc image**, browse to your clean retail US Quake III Arena disc. With a GDI dump, select the `.gdi` descriptor and keep all the tracks beside it. Do not use a serial-patched image, a custom-map build or a different region.
-3. For **DCP patch file**, choose `game/QuakeIII-Maple.dcp` from this project. If you downloaded the repository ZIP, extract it first. Leave the DCP intact.
+3. For **DCP patch file**, choose `patches/QuakeIII-Maple.dcp` from this project. If you downloaded the repository ZIP, extract it first. Leave the DCP intact.
 4. For **Patched disc image output folder**, select a separate destination. Choose **GDI** for **Patched disc image format** to reproduce the tested workflow.
 5. Click **Apply Patch** once. Expect one patched file, zero overwritten files and zero added files.
 6. Copy the entire generated `QuakeIII-Maple [GDI]` folder to your loader, keeping `disc.gdi` and all tracks together. With your configured Pico in port D and a controller in A, choose **Internet Game** and use the dial-up account.

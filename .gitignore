@@ -18,7 +18,8 @@
 *.raw
 *.gdi
 *.dcp
-!/game/QuakeIII-Maple.dcp
+!/patches/QuakeIII-Maple.dcp
+!/patches/AlienFrontOnline-Maple.dcp
 *.cdi
 *.iso
 *.chd

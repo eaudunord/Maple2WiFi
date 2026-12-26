@@ -1,4 +1,4 @@
-"""Build a local Quake III Arena US Maple patch from a stock BIN or raw GDI."""
+"""Build a local Quake III Arena or Alien Front Online US Maple patch from a stock BIN or raw GDI."""
 import argparse
 import hashlib
 import json
@@ -11,10 +11,30 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MEMBER = "QUAKE3/Q3_USA.BIN"
-STOCK = "42b40b4f2e94b56f16d81fbb132987a48f231a5d02962d0498e8e5a917cdd5ae"
-BASE = 0x8C010000
-START, END = 0x13FD00, 0x140C94
+def select_game(name):
+    global AFO, MEMBER, STOCK, BASE, START, END, LBA, SIZE, TRACKS, PATCH, HOOKS
+    AFO = name == "afo"
+    if AFO:
+        MEMBER, PATCH = "1ST_READ.BIN", "AlienFrontOnline-Maple.dcp"
+        STOCK = "d64999653917c570be5164a1c82e113f527f5886b8240924a14c65287d22ef1b"
+        BASE, START, END = 0x0c010000, 0x2306b8, 0x23164c
+        LBA, SIZE, TRACKS = 547873, 2307169, 5
+        HOOKS = [(0x1e4344, 0x0c1f42d2, "_dte_open"),
+                 (0x1e4348, 0x0c1f441c, "_dte_close"),
+                 (0x1e434c, 0x0c1f4494, "_dte_event"),
+                 (0x1feb64, 0x0c2102d0, "_finalize")]
+    else:
+        MEMBER, PATCH = "QUAKE3/Q3_USA.BIN", "QuakeIII-Maple.dcp"
+        STOCK = "42b40b4f2e94b56f16d81fbb132987a48f231a5d02962d0498e8e5a917cdd5ae"
+        BASE, START, END = 0x8c010000, 0x13fd00, 0x140c94
+        LBA, SIZE, TRACKS = 548308, 1316164, 20
+        HOOKS = [(0x117740, 0x8c1276ce, "_dte_open"),
+                 (0x117744, 0x8c127818, "_dte_close"),
+                 (0x117748, 0x8c127890, "_dte_event"),
+                 (0x118cb0, 0x8c12a41c, "_finalize")]
+
+
+select_game("q3")
 
 
 def sha(data):
@@ -31,8 +51,9 @@ def compile_driver(work, prefix):
         return subprocess.check_output([prefix + tool, *args], cwd=work)
 
     run("gcc", "-m4-single-only", "-ml", "-Os", "-ffreestanding", "-fno-builtin",
-        "-c", HERE / "maple.c", "-o", "maple.o")
-    run("ld", "-m", "shlelf", "-T", HERE / "link.ld", "-o", "maple.elf", "maple.o")
+        *(["-DALIEN_FRONT"] if AFO else []), "-c", HERE / "maple.c", "-o", "maple.o")
+    run("ld", "-m", "shlelf", f"--defsym=driver_start={BASE+START}",
+        f"--defsym=driver_end={BASE+END}", "-T", HERE / "link.ld", "-o", "maple.elf", "maple.o")
     run("objcopy", "-O", "binary", "maple.elf", "maple.bin")
     (work / "disassembly.txt").write_bytes(run("objdump", "-d", "maple.elf"))
     require(not run("nm", "-u", "maple.elf"), "Unresolved symbols")
@@ -54,13 +75,13 @@ def patch(stock, payload, symbols):
         edits.append(dict(offset=hex(offset), address=hex(BASE+offset),
                           before=before.hex(), after=after.hex()))
 
-    # Same classifier instructions as the hardware-tested serial driver.
-    edit(0x42794, bytes.fromhex("0389"), bytes.fromhex("0900"))
-    edit(0x42798, bytes.fromhex("01e3"), bytes.fromhex("00e3"))
-    for offset, old, name in [(0x117740, 0x8c1276ce, "_dte_open"),
-                              (0x117744, 0x8c127818, "_dte_close"),
-                              (0x117748, 0x8c127890, "_dte_event"),
-                              (0x118cb0, 0x8c12a41c, "_finalize")]:
+    if AFO:
+        # Select the internal DTE path only. Skip the external SCIF probe.
+        edit(0x10c, bytes.fromhex("0fe5"), bytes.fromhex("08e5"))
+    else:
+        edit(0x42794, bytes.fromhex("0389"), bytes.fromhex("0900"))
+        edit(0x42798, bytes.fromhex("01e3"), bytes.fromhex("00e3"))
+    for offset, old, name in HOOKS:
         addr = symbols[name]
         require(BASE+START <= addr < BASE+START+len(payload) and addr % 2 == 0, name)
         edit(offset, struct.pack("<I", old), struct.pack("<I", addr))
@@ -71,7 +92,7 @@ def patch(stock, payload, symbols):
 
 def tracks(gdi):
     lines = gdi.read_text().splitlines()
-    require(int(lines[0]) == len(lines)-1 == 20, "Expected the US 20-track layout")
+    require(int(lines[0]) == len(lines)-1 == TRACKS, f"Expected the US {TRACKS}-track layout")
     result = []
     names = set()
     for row in lines[1:]:
@@ -164,7 +185,7 @@ def rebuild(gdi, ts, files, work, stock, data, edcre):
                 buf = bytearray(f.read(2352*2048))
                 if not buf:
                     break
-                if j == 19:
+                if j == TRACKS-1:
                     for a, sector in changed.items():
                         if pos <= a < pos+len(buf):
                             buf[a-pos:a-pos+2352] = sector
@@ -180,14 +201,14 @@ def rebuild(gdi, ts, files, work, stock, data, edcre):
 
 def write_delta(work, stock, data, tool):
     """Ship only a VCDIFF payload, without xdelta's path-bearing app header."""
-    archive = work / "QuakeIII-Maple.dcp"
+    archive = work / PATCH
     member = MEMBER + ".xdelta"
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         original = Path(tmp) / "stock.bin"
         original.write_bytes(stock)
         delta = Path(tmp) / "change.xdelta"
         subprocess.run([tool, "-e", "-A", "-S", "none", "-s", original,
-                        work / "Q3_USA.BIN", delta], check=True)
+                        work / Path(MEMBER).name, delta], check=True)
         encoded = delta.read_bytes()
         require(encoded.startswith(bytes.fromhex("d6c3c40000")), "Unexpected VCDIFF header")
         require(len(encoded) < 8192, "Delta larger than expected for this driver")
@@ -204,24 +225,26 @@ def write_delta(work, stock, data, tool):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Original Q3_USA.BIN or 20-track GDI")
+    parser.add_argument("source", type=Path, help="Original game executable or US GDI")
+    parser.add_argument("--game", choices=("q3", "afo"), default="q3")
     parser.add_argument("--out", type=Path, default=HERE.parent/"build"/"game")
     parser.add_argument("--prefix", default="sh-elf-", help="SH toolchain prefix")
     parser.add_argument("--edcre", default="edcre", help="EDCRE executable for GDI mode")
     parser.add_argument("--xdelta3", default="xdelta3", help="xdelta3 executable for DCP creation")
     parser.add_argument("--no-dcp", action="store_true", help="Skip delta packaging and its xdelta3 dependency")
     args = parser.parse_args()
+    select_game(args.game)
     src = args.source.resolve()
     is_disc = src.suffix.lower() == ".gdi"
     if is_disc:
         ts = tracks(src)
         files = inventory(ts)
-        require(files.get(MEMBER) == [548308, 1316164, STOCK], "Unsupported disc revision")
-        stock = read(ts, 548308, 1316164)
+        require(files.get(MEMBER) == [LBA, SIZE, STOCK], "Unsupported disc revision")
+        stock = read(ts, LBA, SIZE)
         require(shutil.which(args.edcre), "EDCRE required for GDI output")
     else:
         stock = src.read_bytes()
-    require(sha(stock) == STOCK, "Expected the unmodified US Q3_USA.BIN")
+    require(sha(stock) == STOCK, "Expected the unmodified US executable for the selected game")
     if not args.no_dcp:
         require(shutil.which(args.xdelta3), "Install xdelta3 or specify --no-dcp")
     work = args.out.resolve()
@@ -229,8 +252,8 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     payload, symbols = compile_driver(work, args.prefix)
     data, edits = patch(stock, payload, symbols)
-    (work/"Q3_USA.BIN").write_bytes(data)
-    require((work/"Q3_USA.BIN").read_bytes() == data, "Executable readback mismatch")
+    (work/Path(MEMBER).name).write_bytes(data)
+    require((work/Path(MEMBER).name).read_bytes() == data, "Executable readback mismatch")
     report = dict(stock=sha(stock), output=sha(data), symbols=symbols, changes=edits)
     if not args.no_dcp:
         report["dcp_sha256"] = write_delta(work, stock, data, args.xdelta3)

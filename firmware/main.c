@@ -138,6 +138,7 @@ int main(void){
     if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&ip))return 2;
 #ifdef MAPLE_DIRECT
     resolver=ip;
+    afo_init();
 #endif
     int prev=-1;
     for(;;){

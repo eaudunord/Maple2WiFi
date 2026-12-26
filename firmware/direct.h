@@ -1,5 +1,5 @@
 // Core 0 only. PPPoS is carried in the existing reliable Maple stream.
-// No LAN listener needed. Each Dreamcast UDP port has a Wi-Fi-side socket.
+// Each Dreamcast UDP port has a Wi-Fi-side socket.
 #include "netif/ppp/pppos.h"
 #include "lwip/udp.h"
 #include "lwip/ip4.h"
@@ -25,12 +25,16 @@ typedef struct {
     struct {ip_addr_t ip; uint16_t port; uint32_t when;} remote[REMOTES];
 } mapping;
 static mapping ports[SLOTS];
+#define AFO_PORT 7980
+static bool afo_active;
+static void afo_reset(void);
 
 static void release_port(mapping *m){
     if(m->socket)udp_remove(m->socket);
     memset(m,0,sizeof(*m));
 }
 static void clear_ports(void){
+    afo_reset();
     for(unsigned i=0;i<SLOTS;i++)release_port(ports+i);
 }
 static void reply_udp(void *arg,struct udp_pcb *sock,struct pbuf *p,
@@ -39,10 +43,11 @@ static void reply_udp(void *arg,struct udp_pcb *sock,struct pbuf *p,
     uint32_t now=sys_now();
     if(sock!=m->socket || !network_up || p->tot_len>1472 || used(&down)+2*(p->tot_len+40)>CAP)goto out;
     for(unsigned i=0;i<REMOTES;i++){
-        if(m->remote[i].port!=port || !ip_addr_cmp(&m->remote[i].ip,src) ||
-           now-m->remote[i].when>120000)continue;
+        bool inbound=afo_active && m->source==AFO_PORT;
+        if(!inbound && (m->remote[i].port!=port || !ip_addr_cmp(&m->remote[i].ip,src) ||
+           now-m->remote[i].when>120000))continue;
         m->used_at=now;
-        ip_addr_t from=port==53?m->dns_alias:*src;
+        ip_addr_t from=port==53 && !inbound?m->dns_alias:*src;
         struct pbuf *b=pbuf_alloc(PBUF_IP,p->tot_len+8,PBUF_RAM);
         if(!b)break;
         struct udp_hdr *h=b->payload;
@@ -59,22 +64,27 @@ out:
     pbuf_free(p);
 }
 static mapping *port_for(uint16_t source,uint32_t now){
-    mapping *best=ports;
+    mapping *best=NULL;
     for(unsigned i=0;i<SLOTS;i++){
         mapping *m=ports+i;
         if(m->socket && m->source==source)return m;
-        if(!m->socket || (best->socket && now-m->used_at>now-best->used_at))best=m;
+        if(afo_active && m->source==AFO_PORT)continue;
+        if(!best || !m->socket || (best->socket && now-m->used_at>now-best->used_at))best=m;
     }
+    if(!best)return NULL;
     release_port(best);
     best->socket=udp_new();
     if(!best->socket)return NULL;
-    if(udp_bind(best->socket,IP_ADDR_ANY,0)!=ERR_OK){release_port(best);return NULL;}
+    if(udp_bind(best->socket,IP_ADDR_ANY,source==AFO_PORT?AFO_PORT:0)!=ERR_OK){release_port(best);return NULL;}
     best->source=source;
     udp_recv(best->socket,reply_udp,best);
     return best;
 }
-// Consume only packets from the dedicated PPP netif, before normal IP routing.
+#include "afo.h"
+// Unrelated Wi-Fi packets continue through the stock lwIP input path.
 int maple_input(struct pbuf *p,struct netif *input){
+    if(network_up && p->tot_len>=20 && pbuf_get_at(p,9)==IP_PROTO_TCP)
+        return afo_tcp(p,input);
     if(input!=&serial_net)return 0;
     uint8_t hdr[68]={0};
     unsigned n=pbuf_copy_partial(p,hdr,sizeof(hdr),0),ihl=(hdr[0]&15)*4;
