@@ -53,6 +53,25 @@ No SDK, compiler or Python packages are needed for setup. The [direct template](
 
 The Pico advertises `maple2wifi` over DHCP. [Alien Front Online](game/ALIEN_FRONT.md) needs UDP 7980 forwarded to the correct LAN address for the selected mode.
 
+## OLED status
+
+Both firmware modes automatically detect the optional 128×64 SSD1306 on GP4 (SDA) and GP5 (SCL), at I²C address 0x3C or 0x3D. No setup is needed. A missing screen leaves networking enabled. A display write failure disables further screen updates until reboot.
+
+The top line shows `maple2wifi` and the mode. The large address is always the Pico's Wi-Fi IPv4 address. In bridge mode the smaller **PI** line identifies the DreamPi. The display never shows the Wi-Fi password or SSID.
+
+| Message | What it means |
+| --- | --- |
+| SETUP NEEDED | Run the configuration script and flash the private UF2. |
+| WI-FI AUTH FAILED / NETWORK NOT FOUND | Check the passphrase, network name and 2.4 GHz coverage. |
+| WAITING FOR DHCP | The Pico has associated and needs a LAN address. |
+| WAITING FOR GAME | Wi-Fi is ready. Start the patched game's online mode. |
+| NEGOTIATING PPP / PPP CONNECTED | The direct adapter is negotiating or has established the console link. Game login is a separate step. |
+| AFO TCP / AFO REPLY | UDP 7980 is bound. REPLY means the adapter saw a translated TCP reply without a reset. Check inbound gameplay separately. |
+| DREAMPI CONNECTED | The TCP connection to the Pi is up. The Pi handles PPP. |
+| NO CARRIER / DREAMPI LOST | Check the link, hang up and dial again. |
+
+TX and RX count serial bytes processed from the game and queued toward it during the session, including modem and PPP framing. B, K and M indicate bytes, KiB and MiB.
+
 ## Sharing safely
 
 Each [included DCP](patches/README.md) contains one xdelta patch. Older full-file DCPs contain the game executable and must stay private. Personalized firmware contains the SSID and passphrase in plaintext. Keep private UF2 files, disc images and local build reports out of shared archives. To share only version-controlled files, use a Git archive from a reviewed commit.

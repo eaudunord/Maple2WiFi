@@ -13,9 +13,9 @@ DIST = ROOT / "dist"
 TEMPLATES = ROOT / "firmware" / "templates"
 MODES = {
     "direct": ("QuakeIII-Direct-template.uf2", "PRIVATE-QuakeIII-Direct.uf2",
-               b"MAPLE-DIRECT-01\0", "aa25c5558312079f42bffca2e51189634881f172b885fde0c8a443a23648fce0"),
+               b"MAPLE-DIRECT-01\0", "2990ce04c38b7412c425ccc24e7864d53ef3974a39cae9d9ca0de926ef55228a"),
     "bridge": ("maple_net-template.uf2", "PRIVATE-Pico2W.uf2",
-               b"MAPLE-NET-CFG01\0", "a5d1b71b697fe4986772e5248264b12589a4fc699d9ea6d493dc60c1d21c6fb7"),
+               b"MAPLE-NET-CFG01\0", "fdbd48fdff07487af38488b67c4a83330e2dd50909d6edafc8692321416c9595"),
 }
 FIELDS = struct.Struct("33s65s16s")
 

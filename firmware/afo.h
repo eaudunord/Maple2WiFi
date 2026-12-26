@@ -20,10 +20,11 @@ typedef struct {
     uint32_t last;
 } afo_flow;
 static afo_flow flows[AFO_FLOWS];
+static bool afo_replied;
 static uint16_t next_port=40960; // below lwIP's dynamic TCP range
 
 static void afo_reset(void){
-    afo_active=false;
+    afo_active=afo_replied=false;
     memset(flows,0,sizeof(flows));
 }
 
@@ -92,6 +93,7 @@ static int afo_tcp(struct pbuf *p,struct netif *input){
         tcp->src=lwip_htons(f->wan_port);
     }else{
         if(used(&down)+2*(total+16)>CAP)goto done;
+        if(!(TCPH_FLAGS(tcp)&TCP_RST))afo_replied=true;
         src=old;
         dst=console;
         tcp->dest=lwip_htons(f->console_port);

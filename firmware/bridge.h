@@ -2,12 +2,12 @@
 // a connection has carried a session. Never replay PPP into a new listener.
 static struct tcp_pcb *client;
 static unsigned active;
-static bool connected;
+static bool connected,bridge_lost;
 static uint32_t attempt;
 static bool attempted;
 
 static void lost(void *arg,err_t e){
-    if(connected)disconnect_session(active);
+    if(connected){bridge_lost=true;disconnect_session(active);}
     client=NULL;
     connected=false;
 }
@@ -18,7 +18,7 @@ static err_t receive(void *arg,struct tcp_pcb *p,struct pbuf *b,err_t e){
     tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
 }
 static err_t ready(void *arg,struct tcp_pcb *p,err_t e){
-    tcp_nagle_disable(p);connected=true;online=active;return ERR_OK;
+    tcp_nagle_disable(p);connected=true;bridge_lost=false;online=active;return ERR_OK;
 }
 static void end_stream(bool graceful){
     if(client){

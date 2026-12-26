@@ -109,12 +109,15 @@ static void __not_in_flash_func(bus_loop)(void){
 #include "bridge.h"
 #endif
 
+#include "display.h"
+#include "status.h"
+
 // Keep polling lwIP during association so timeouts, teardown and pending
 // Maple OPENs continue to make progress even with an unreachable AP.
-static bool wifi_ready(uint32_t now){
+static bool wifi_ready(uint32_t now,int status){
     static bool joined,joining;
     static uint32_t started;
-    if(cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA)==CYW43_LINK_UP){
+    if(status==CYW43_LINK_UP){
         if(!joined)cyw43_wifi_pm(&cyw43_state,CYW43_NO_POWERSAVE_MODE);
         joined=true;
         joining=false;
@@ -132,10 +135,14 @@ static bool wifi_ready(uint32_t now){
 
 int main(void){
     pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
-    if(cyw43_arch_init())return 1;
+    panel_start();
+    if(cyw43_arch_init()){panel_message("WI-FI INIT FAILED","RESTART ADAPTER");return 1;}
     cyw43_arch_enable_sta_mode();
     ip_addr_t ip;
-    if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&ip))return 2;
+    if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&ip)){
+        panel_message("SETUP NEEDED","FLASH PRIVATE UF2");
+        return 2;
+    }
 #ifdef MAPLE_DIRECT
     resolver=ip;
     afo_init();
@@ -144,7 +151,8 @@ int main(void){
     for(;;){
         cyw43_arch_poll();
         uint32_t now=time_us_32();
-        bool wifi=wifi_ready(now);
+        int status=cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA);
+        bool wifi=wifi_ready(now,status);
         unsigned id=requested_session(now);
 #ifdef MAPLE_DIRECT
         if(!wifi && active)disconnect_session(active);
@@ -154,6 +162,7 @@ int main(void){
         bridge_poll(wifi,id,now,&ip);
         int led=wifi && (connected || ((now>>19)&1));
 #endif
+        panel_poll(now,status,id);
         if(prev!=led){cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,led);prev=led;}
     }
 }

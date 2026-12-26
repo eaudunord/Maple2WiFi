@@ -8,7 +8,7 @@
 
 | Mode | LAN target |
 | --- | --- |
-| Direct Wi-Fi | The Pico 2 W's Wi-Fi IPv4 address. Look for `maple2wifi` in the DHCP client list. The private PPP address 10.77.0.2 is behind the Pico. |
+| Direct Wi-Fi | The Pico 2 W's Wi-Fi IPv4 address. Use the large address on the OLED or look for `maple2wifi` in the DHCP client list. The private PPP address 10.77.0.2 is behind the Pico. |
 | DreamPi bridge | The Dreamcast's LAN-side PPP address assigned by DreamPi with proxy ARP. Check DreamPi's log for the Dreamcast IP. Keep DreamPi's AFO TCP redirect active. |
 
 4. Use controller A and adapter D. Select **Online**. Use a normal length dial number such as `1111111`. If the game returns to the menu, check the ISP profile using PlanetWeb or 4x4 Evolution. See [Dreamcast Live troubleshooting](https://dreamcastlive.net/troubleshooting/).

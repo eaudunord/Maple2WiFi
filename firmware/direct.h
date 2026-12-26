@@ -11,7 +11,7 @@ static ip_addr_t resolver,console,gateway;
 static struct netif serial_net;
 static ppp_pcb *peer;
 static unsigned active;
-static bool network_up,dead,dialing;
+static bool network_up,dead,dialing,carrier_lost;
 static uint32_t dial_time;
 static char line[128];
 static unsigned fill;
@@ -146,11 +146,11 @@ static void answer(const char *s){
     if(used(&down)+n<=CAP)put(&down,(const uint8_t*)s,n);
 }
 static void begin_ppp(void){
-    dialing=false;
+    dialing=false;carrier_lost=false;
     IP4_ADDR(&gateway,10,77,0,1);
     IP4_ADDR(&console,10,77,0,2);
     peer=pppos_create(&serial_net,to_game,status_changed,NULL);
-    if(!peer){answer("NO CARRIER\r\n");return;}
+    if(!peer){carrier_lost=true;answer("NO CARRIER\r\n");return;}
     ppp_set_ipcp_ouraddr(peer,&gateway);
     ppp_set_ipcp_hisaddr(peer,&console);
     ppp_set_ipcp_dnsaddr(peer,0,&resolver);
@@ -177,7 +177,7 @@ static void direct_poll(unsigned id,uint32_t now){
             if(!dead)return;
         }
         if(peer && ppp_free(peer)!=ERR_OK)return;
-        peer=NULL;network_up=dead=dialing=false;fill=0;
+        peer=NULL;network_up=dead=dialing=carrier_lost=false;fill=0;
         clear_ports();
         reset_stream();
         online=active=id;
@@ -185,7 +185,7 @@ static void direct_poll(unsigned id,uint32_t now){
     if(!id)return;
     if(dead){
         if(ppp_free(peer)!=ERR_OK)return;
-        peer=NULL;dead=false;clear_ports();answer("NO CARRIER\r\n");
+        peer=NULL;dead=false;carrier_lost=true;clear_ports();answer("NO CARRIER\r\n");
     }
     if(dialing && now-dial_time>=500000)begin_ppp();
     static uint8_t buf[512];  // core 0 only, leave stack room for PPP and Wi-Fi

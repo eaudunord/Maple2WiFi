@@ -6,6 +6,8 @@
 #define CAP 16384
 typedef struct { atomic_uint head, tail; uint8_t data[CAP]; } ring;
 static ring up,down;
+// Core 0 owns both baselines and samples its own ends of the rings.
+static unsigned tx_base,rx_base;
 static atomic_uint desired,online,last_poll;
 static unsigned used(ring *r){return r->head-r->tail;}
 static void put(ring *r,const uint8_t *p,unsigned n){
@@ -30,6 +32,8 @@ static void reset_stream(void){
     online=0;
     up.tail=up.head;
     down.tail=down.head;
+    tx_base=up.tail;
+    rx_base=down.head;
     unlock_session();
 }
 static void disconnect_session(unsigned token){

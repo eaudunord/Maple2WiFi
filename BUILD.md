@@ -28,16 +28,18 @@ The setup script modifies only the reserved configuration fields in the UF2 payl
 
 ## Host tests
 
-Use Linux with Python 3 and GCC. The TCP and direct tests also need the SDK checkout above. Run with assertions enabled. Set `SANITIZE=1` for the two shell tests to enable GCC AddressSanitizer and UndefinedBehaviorSanitizer on the host.
+Use Linux with Python 3 and GCC. The TCP and direct tests also need the SDK checkout above. Run with assertions enabled. Set `SANITIZE=1` for the TCP and direct shell tests to enable GCC AddressSanitizer and UndefinedBehaviorSanitizer on the host.
 
 ```sh
 python3 tests/test_configure.py
+bash tests/test_display.sh
 python3 tests/test_protocol.py
 python3 tests/test_bridge.py
 bash tests/test_tcp.sh
 bash tests/test_direct.sh
 ```
 
+- The display test simulates SSD1306 writes for both modes and checks page contents, idle traffic, timer wrap, both addresses and missing or disconnected panels. Raw page buffers are saved under `build/display`. Screen orientation and physical I²C timing require hardware testing.
 - The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It runs both game variants and covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
 - The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
 - The TCP test runs the firmware bridge against a real lwIP loopback listener. It covers delayed startup, clock and ring wrap, remote close, simulated Wi-Fi loss and redial.
