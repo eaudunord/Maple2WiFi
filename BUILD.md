@@ -28,22 +28,24 @@ The setup script modifies only the reserved configuration fields in the UF2 payl
 
 ## Host tests
 
-Use Linux with Python 3 and GCC. The direct test also needs the SDK checkout above. Run with assertions enabled.
+Use Linux with Python 3 and GCC. The TCP and direct tests also need the SDK checkout above. Run with assertions enabled. Set `SANITIZE=1` for the two shell tests to enable GCC AddressSanitizer and UndefinedBehaviorSanitizer on the host.
 
 ```sh
 python3 tests/test_configure.py
 python3 tests/test_protocol.py
 python3 tests/test_bridge.py
+bash tests/test_tcp.sh
 bash tests/test_direct.sh
 ```
 
-- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It covers both byte orders, retries, sequence wrap and close over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
+- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
 - The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
-- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 237 UDP round trips, maximum payload and redial.
+- The TCP test runs the firmware bridge against a real lwIP loopback listener. It covers delayed startup, clock and ring wrap, remote close, simulated Wi-Fi loss and redial.
+- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 367 offline UDP round trips, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
 - Optional `bash tests/test_direct.sh --live` sends an actual DNS query and protocol 43 master request through host sockets. It depends on external servers and may fail independently of the offline tests.
 
 ## Evidence and remaining tests
 
-Both modes reached an online Quake III game server in user hardware tests. The DreamPi test used the game browser. The direct implementation also returned 24 entries during a separate live host query. Server availability changes.
+The current templates have passed host tests and still need a hardware retest. Keep a copy of your previous private UF2 for rollback. Both original modes reached an online Quake III game server in user hardware tests. The DreamPi test used the game browser. The direct implementation also returned 24 entries during a separate live host query. Server availability changes.
 
 For a new board or port, check controller input, browser refresh, joining, sustained play, idle time, hangup, repeated dials, link loss and recovery. Test VMU saves and other peripheral activity under load. Host tests cannot establish physical timing or frame-rate impact.

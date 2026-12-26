@@ -23,7 +23,6 @@ typedef struct {
     uint32_t used_at;
     ip_addr_t dns_alias;
     struct {ip_addr_t ip; uint16_t port; uint32_t when;} remote[REMOTES];
-    unsigned next;
 } mapping;
 static mapping ports[SLOTS];
 
@@ -38,7 +37,7 @@ static void reply_udp(void *arg,struct udp_pcb *sock,struct pbuf *p,
                       const ip_addr_t *src,u16_t port){
     mapping *m=arg;
     uint32_t now=sys_now();
-    if(!network_up || p->tot_len>1472 || used(&down)+2*(p->tot_len+40)>CAP)goto out;
+    if(sock!=m->socket || !network_up || p->tot_len>1472 || used(&down)+2*(p->tot_len+40)>CAP)goto out;
     for(unsigned i=0;i<REMOTES;i++){
         if(m->remote[i].port!=port || !ip_addr_cmp(&m->remote[i].ip,src) ||
            now-m->remote[i].when>120000)continue;
@@ -79,8 +78,8 @@ int maple_input(struct pbuf *p,struct netif *input){
     if(input!=&serial_net)return 0;
     uint8_t hdr[68]={0};
     unsigned n=pbuf_copy_partial(p,hdr,sizeof(hdr),0),ihl=(hdr[0]&15)*4;
-    if(!network_up || ihl<20 || n<ihl+8 || hdr[9]!=IP_PROTO_UDP ||
-       (hdr[6]&0x3f) || hdr[7] || inet_chksum(hdr,ihl))goto done;
+    if(!network_up || (hdr[0]>>4)!=4 || ihl<20 || n<ihl+8 || hdr[9]!=IP_PROTO_UDP ||
+       (hdr[6]&0xbf) || hdr[7] || inet_chksum(hdr,ihl))goto done;
     ip_addr_t dst;
     memcpy(&dst,hdr+16,4);
     if(memcmp(hdr+12,&console,4) || !hdr[16] || hdr[16]==127 || hdr[16]>=224)goto done;
@@ -88,22 +87,36 @@ int maple_input(struct pbuf *p,struct netif *input){
     unsigned sport=u[0]*256+u[1],port=u[2]*256+u[3],len=u[4]*256+u[5];
     if(!sport || !port || len<8 || len>1480 || ihl+len!=p->tot_len ||
        ihl+len!=hdr[2]*256u+hdr[3])goto done;
+    // Validate the original pseudo-header before rewriting DNS or touching
+    // the reply filter. IPv4 permits UDP senders to omit the checksum.
+    struct pbuf *b=pbuf_alloc(PBUF_IP,len,PBUF_RAM);
+    if(!b)goto done;
+    if(pbuf_copy_partial(p,b->payload,len,ihl)!=len ||
+       ((u[6] || u[7]) && inet_chksum_pseudo(b,IP_PROTO_UDP,len,&console,&dst)) ||
+       pbuf_remove_header(b,8))goto release;
     uint32_t now=sys_now();
     mapping *m=port_for(sport,now);
-    if(!m)goto done;
-    if(port==53){m->dns_alias=dst;dst=resolver;}
+    if(!m)goto release;
+    ip_addr_t target=port==53?resolver:dst;
+    if(udp_sendto(m->socket,b,&target,port)!=ERR_OK)goto release;
+    if(port==53)m->dns_alias=dst;
     m->used_at=now;
-    unsigned i=0;
-    for(;i<REMOTES;i++)
-        if(m->remote[i].port==port && ip_addr_cmp(&m->remote[i].ip,&dst))break;
-    if(i==REMOTES)i=m->next++%REMOTES;
-    m->remote[i].ip=dst;m->remote[i].port=port;m->remote[i].when=now;
-    struct pbuf *b=pbuf_alloc(PBUF_TRANSPORT,len-8,PBUF_RAM);
-    if(b){
-        pbuf_copy_partial(p,b->payload,len-8,ihl+8);
-        udp_sendto(m->socket,b,&dst,port);
-        pbuf_free(b);
+    // Browser queries and gameplay can share a socket. Reuse empty entries
+    // first, then evict the least recently contacted destination.
+    unsigned slot=0;
+    for(unsigned i=0;i<REMOTES;i++){
+        if(!m->remote[i].port ||
+           (m->remote[i].port==port && ip_addr_cmp(&m->remote[i].ip,&target))){
+            slot=i;
+            break;
+        }
+        if(now-m->remote[i].when>now-m->remote[slot].when)slot=i;
     }
+    m->remote[slot].ip=target;
+    m->remote[slot].port=port;
+    m->remote[slot].when=now;
+release:
+    pbuf_free(b);
 done:
     pbuf_free(p);
     return 1;
@@ -156,7 +169,7 @@ static void direct_poll(unsigned id,uint32_t now){
         if(peer && ppp_free(peer)!=ERR_OK)return;
         peer=NULL;network_up=dead=dialing=false;fill=0;
         clear_ports();
-        up.tail=up.head;down.tail=down.head;
+        reset_stream();
         online=active=id;
     }
     if(!id)return;

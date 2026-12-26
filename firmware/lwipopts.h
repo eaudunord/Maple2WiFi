@@ -20,7 +20,12 @@
 #define LWIP_NETIF_HOSTNAME 1
 #define LWIP_NETIF_STATUS_CALLBACK 1
 #define LWIP_NETIF_LINK_CALLBACK 1
+// lwIP pools contain pointers. Keep 64-bit host tests naturally aligned.
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8
+#define MEM_ALIGNMENT 8
+#else
 #define MEM_ALIGNMENT 4
+#endif
 #define MEM_SIZE 32768
 #define TCP_MSS 1460
 #define TCP_WND (8*TCP_MSS)

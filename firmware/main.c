@@ -105,98 +105,54 @@ static void __not_in_flash_func(bus_loop)(void){
 
 #ifdef MAPLE_DIRECT
 #include "direct.h"
-int main(void){
-    pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
-    if(cyw43_arch_init())return 1;
-    cyw43_arch_enable_sta_mode();
-    if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&resolver))return 2;
-    int prev=-1;
-    for(;;){
-        cyw43_arch_poll();
-        uint32_t now=time_us_32();
-        if(cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA)!=CYW43_LINK_UP){
-            direct_poll(0,now);
-            cyw43_arch_wifi_connect_timeout_ms((const char*)config.ssid,(const char*)config.password,CYW43_AUTH_WPA2_AES_PSK,12000);
-            cyw43_wifi_pm(&cyw43_state,CYW43_NO_POWERSAVE_MODE);
-            continue;
-        }
-        unsigned id=desired;
-        if(id && (int32_t)(now-atomic_load(&last_poll))>10000000){
-            unsigned old=id;
-            atomic_compare_exchange_strong(&desired,&old,0);
-            id=0;
-        }
-        direct_poll(id,now);
-        int led=network_up?1:((now>>(active?17:19))&1);
-        if(prev!=led){cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,led);prev=led;}
-    }
-}
 #else
-static struct tcp_pcb *client;
-static unsigned active;
-static bool connected,failed;
-static void lost(void *arg,err_t e){
-    if(connected)failed=true; // A new TCP stream must begin with a new dial.
-    client=NULL;connected=false;online=0;
+#include "bridge.h"
+#endif
+
+// Keep polling lwIP during association so timeouts, teardown and pending
+// Maple OPENs continue to make progress even with an unreachable AP.
+static bool wifi_ready(uint32_t now){
+    static bool joined,joining;
+    static uint32_t started;
+    if(cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA)==CYW43_LINK_UP){
+        if(!joined)cyw43_wifi_pm(&cyw43_state,CYW43_NO_POWERSAVE_MODE);
+        joined=true;
+        joining=false;
+        return true;
+    }
+    joined=false;
+    if(!joining || now-started>=12000000u){
+        joining=true;
+        started=now;
+        cyw43_arch_wifi_connect_async((const char*)config.ssid,(const char*)config.password,
+                                      CYW43_AUTH_WPA2_AES_PSK);
+    }
+    return false;
 }
-static err_t receive(void *arg,struct tcp_pcb *p,struct pbuf *b,err_t e){
-    if(!b){lost(NULL,0);tcp_abort(p);return ERR_ABRT;}
-    if(b->tot_len>CAP-used(&down))return ERR_MEM;
-    for(struct pbuf *q=b;q;q=q->next)put(&down,q->payload,q->len);
-    tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
-}
-static err_t ready(void *arg,struct tcp_pcb *p,err_t e){
-    tcp_nagle_disable(p);connected=true;online=active;return ERR_OK;
-}
+
 int main(void){
     pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
     if(cyw43_arch_init())return 1;
     cyw43_arch_enable_sta_mode();
     ip_addr_t ip;
     if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&ip))return 2;
-    uint32_t retry=0;
+#ifdef MAPLE_DIRECT
+    resolver=ip;
+#endif
+    int prev=-1;
     for(;;){
         cyw43_arch_poll();
-        uint32_t now=time_us_32(),id=desired;
-        if((int32_t)(now-atomic_load(&last_poll))>10000000 && id){
-            unsigned old=id;
-            atomic_compare_exchange_strong(&desired,&old,0);
-            id=0;
-        }
-        if(active!=id){
-            online=0;
-            if(client){
-                tcp_err(client,NULL);tcp_recv(client,NULL);
-                if(!connected || tcp_close(client)!=ERR_OK)tcp_abort(client);
-                client=NULL;
-            }
-            connected=false;failed=false;active=id;retry=now;
-            up.tail=up.head;down.tail=down.head;
-        }
-        if(cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA)!=CYW43_LINK_UP){
-            cyw43_arch_wifi_connect_timeout_ms((const char*)config.ssid,(const char*)config.password,CYW43_AUTH_WPA2_AES_PSK,12000);
-            cyw43_wifi_pm(&cyw43_state,CYW43_NO_POWERSAVE_MODE);
-            continue;
-        }
-        static int prev=-1;
-        int led=connected || ((now>>19)&1);
+        uint32_t now=time_us_32();
+        bool wifi=wifi_ready(now);
+        unsigned id=requested_session(now);
+#ifdef MAPLE_DIRECT
+        if(!wifi && active)disconnect_session(active);
+        direct_poll(wifi?id:0,now);
+        int led=wifi && (network_up || ((now>>(active?17:19))&1));
+#else
+        bridge_poll(wifi,id,now,&ip);
+        int led=wifi && (connected || ((now>>19)&1));
+#endif
         if(prev!=led){cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,led);prev=led;}
-        if(!id || failed)continue;
-        if(!client && (int32_t)(now-retry)>=0){
-            retry=now+2000000;
-            client=tcp_new();
-            if(!client)continue;
-            tcp_recv(client,receive);tcp_err(client,lost);
-            if(tcp_connect(client,&ip,20001,ready)!=ERR_OK){tcp_abort(client);client=NULL;}
-        }
-        if(connected && used(&up)){
-            unsigned pos=up.tail&(CAP-1),n=used(&up);
-            if(n>CAP-pos)n=CAP-pos;
-            if(n>tcp_sndbuf(client))n=tcp_sndbuf(client);
-            if(n && tcp_write(client,up.data+pos,n,TCP_WRITE_FLAG_COPY)==ERR_OK){
-                up.tail+=n;tcp_output(client);
-            }
-        }
     }
 }
-#endif

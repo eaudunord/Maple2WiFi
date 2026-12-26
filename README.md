@@ -8,6 +8,8 @@ Maple2WiFi demonstrates how the Dreamcast Maple bus can provide a network connec
 
 The goal is for the Dreamcast community to take this work further. Fork the project, improve the firmware, port it to other adapters or add support for another game. Contributions, independent implementations and commercial integrations are welcome. The [Maple protocol and porting notes](PROTOCOL.md) are a good place to start.
 
+**Firmware test status** — The current templates include session recovery changes tested on the host. Hardware confirmation applies to the original builds. Keep your last working private UF2 for rollback. The game patch is unchanged.
+
 ## Networking modes
 
 Both modes use **the same game patch**. Switch modes by changing the Pico firmware.

@@ -21,7 +21,7 @@ All offsets below refer to bytes in wire order. Multi-byte fields are big-endian
 | 12 | variable | Serial bytes padded with zeros to a word boundary |
 | Last | 1 | XOR of preceding bytes, including padding |
 
-One request may be outstanding. The game advances its transmit queue only after a matching acknowledgment. A missing response causes a retry. The adapter caches the most recent reply so a lost reply does not duplicate outbound bytes. Exchange can carry data in both directions. Only the indicated byte count is delivered. Open and close use zero data bytes. An idle timeout of ten seconds releases the network session.
+One request may be outstanding. The game advances its transmit queue only after a matching acknowledgment. A missing response causes a retry. The adapter caches the most recent reply so a lost reply does not duplicate outbound bytes. Exchange can carry data in both directions. Only the indicated byte count is delivered. Open and close use zero data bytes and zero credit. Only byte-identical retries receive the cached reply. Close discards unread inbound bytes so the adapter can finish draining outbound traffic. A repeated close can still receive its final acknowledgment. A new open after timeout or link loss creates a fresh session even if the console reuses the previous ID. An idle timeout of ten seconds releases the network session.
 
 ## Quake III integration
 

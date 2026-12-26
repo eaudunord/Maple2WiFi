@@ -23,6 +23,6 @@ The game queries two master names on UDP 27950 using protocol 43. During testing
 
 ## Limits
 
-This mode supports unfragmented IPv4 UDP, up to 1,472 payload bytes per datagram. It has 12 local UDP port mappings. Each remembers up to 128 remote address and port pairs for 120 seconds. Replies must match a recent destination. Disconnecting clears the mappings.
+This mode supports unfragmented IPv4 UDP, up to 1,472 payload bytes per datagram. It has 12 local UDP port mappings. Each remembers up to 128 remote address and port pairs for 120 seconds. Replies must match a recent destination. A full list evicts the least recently contacted destination. Outgoing UDP packets with invalid nonzero checksums are dropped. IPv4 packets with omitted UDP checksums are accepted. Disconnecting clears the mappings.
 
-TCP, ICMP, fragmented IPv4, broadcast discovery and hosting are outside this proof of concept. A Wi-Fi interruption may require hanging up and dialing again. The game retains its dial-up rate settings. To switch to DreamPi, flash the bridge build and follow the [bridge guide](DREAMPI.md).
+TCP, ICMP, fragmented IPv4, broadcast discovery and hosting are outside this proof of concept. After Wi-Fi loss the Pico retries association automatically. Hang up and dial again after the LED resumes blinking. The previous PPP session cannot resume. The game retains its dial-up rate settings. To switch to DreamPi, flash the bridge build and follow the [bridge guide](DREAMPI.md).

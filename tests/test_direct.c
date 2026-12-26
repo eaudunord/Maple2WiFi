@@ -84,6 +84,48 @@ static void packet(unsigned id,int port,unsigned n,unsigned server,const uint8_t
     for(int i=0;i<50 && rx_count==old;i++)tick(id);
     assert(rx_count==old+1);udp_remove(s);
 }
+static void check_invalid(void){
+    // Bad UDP checksum in an otherwise valid packet. Must not open a mapping.
+    clear_ports();
+    uint8_t datagram[29]={0x45,0,0,29,0,0,0,0,64,17,0,0,10,77,0,2,
+                          192,0,2,1,0x6d,0x38,0x6d,0x38,0,9,0,1,42};
+    uint16_t sum=inet_chksum(datagram,20);
+    memcpy(datagram+10,&sum,2);
+    size=0;
+    for(int i=0;i<3;i++){
+        struct pbuf *p=pbuf_alloc(PBUF_RAW,sizeof(datagram),PBUF_RAM);
+        assert(p && pbuf_take(p,datagram,sizeof(datagram))==ERR_OK);
+        assert(maple_input(p,&serial_net)==1);
+        if(i==2){assert(size==sizeof(datagram));break;}
+        assert(!size);
+        for(unsigned j=0;j<SLOTS;j++)assert(!ports[j].socket);
+        datagram[27]=0; // checksum omitted
+        datagram[25]=i==0?8:9; // bad length, then valid
+    }
+}
+static void check_browser(unsigned id){
+    // Fill the reply filter, refresh its oldest entry, then force eviction.
+    clear_ports();
+    for(unsigned i=1;i<=REMOTES;i++)packet(id,27960,24,i,NULL,NULL);
+    packet(id,27960,24,1,NULL,NULL);
+    packet(id,27960,24,REMOTES+1,NULL,NULL);
+    mapping *m=port_for(27960,ms);
+    ip_addr_t first,second;
+    IP4_ADDR(&first,192,0,2,1);IP4_ADDR(&second,192,0,2,2);
+    int found=0;
+    for(unsigned i=0;i<REMOTES;i++){
+        found+=ip_addr_cmp(&m->remote[i].ip,&first);
+        assert(!ip_addr_cmp(&m->remote[i].ip,&second));
+    }
+    assert(found==1);
+    // An expired or unsolicited reply must never enter the PPP stream.
+    unsigned before=used(&down);
+    reply_udp(m,m->socket,pbuf_alloc(PBUF_RAW,16,PBUF_RAM),&second,27960);
+    assert(used(&down)==before);
+    for(unsigned i=0;i<REMOTES;i++)m->remote[i].when=ms-120001;
+    reply_udp(m,m->socket,pbuf_alloc(PBUF_RAW,16,PBUF_RAM),&first,27960);
+    assert(used(&down)==before);
+}
 static void live_browser(unsigned id){
     static const uint8_t dns[]="\x4d\x50\x01\0\0\x01\0\0\0\0\0\0"
         "\x06master\x0bquake3arena\x03""com\0\0\x01\0\x01";
@@ -122,6 +164,18 @@ int main(int argc,char **argv){
         packet(id,53,37,1,NULL,NULL);
         packet(id,27950,70,2,NULL,NULL);
         for(unsigned i=3;i<80;i++)packet(id,27960,i==3?1472:110,i,NULL,NULL);
+        if(id==1){check_invalid();check_browser(id);}
+        if(id==2){
+            // Lose the carrier mid-game without a PPP termination handshake.
+            direct_poll(0,ms*1000);
+            assert(!active && !peer && !network_up && !online);
+            for(unsigned j=0;j<SLOTS;j++)assert(!ports[j].socket);
+            ppp_close(client,1);
+            assert(ppp_free(client)==ERR_OK);client=NULL;
+            reset_stream();
+            puts("Abrupt disconnect cleared all UDP mappings");
+            continue;
+        }
         ppp_close(client,0);
         for(int i=0;i<1500 && client->phase!=PPP_PHASE_DEAD;i++)tick(id);
         assert(ppp_free(client)==ERR_OK);client=NULL;

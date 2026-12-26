@@ -16,7 +16,51 @@ s+=r'''
 #undef session
 #undef credit
 static U dummy[6],api[2];
+static void recovery(void){
+    B q[16]={2,0xc0,0xe0,0x80,0,17,0,0,1,0,0,1};
+    assert(!exchange_frame(q,12,1));
+    online=desired;
+    assert(exchange_frame(q,12,2)==12);
+    // An expired OPEN must trigger a fresh network session even after a console reset.
+    unsigned old=online;
+    assert(requested_session(10000002)==old);
+    assert(!requested_session(10000003));
+    reset_stream();
+    assert(!exchange_frame(q,12,3));
+    assert(desired && desired!=old);
+    online=desired;
+    assert(exchange_frame(q,12,4)==12);
+    q[8]=2;q[7]=1;q[0]=3;q[9]=1;q[12]=42;
+    assert(exchange_frame(q,16,5)==12);
+    q[12]++;
+    assert(!exchange_frame(q,16,6) && used(&up)==1);
+    q[12]--;
+    assert(exchange_frame(q,16,7)==12 && used(&up)==1);
+    // The game no longer consumes inbound bytes during close.
+    down.head=down.tail+CAP;
+    q[0]=2;q[7]=2;q[8]=3;q[9]=0;
+    assert(!exchange_frame(q,12,8) && !used(&down));
+    B b;
+    take(&up,&b,1);assert(b==42);
+    assert(exchange_frame(q,12,9)==12 && !desired);
+    assert(exchange_frame(q,12,10)==12);
+    // Malformed, short and busy requests may not disturb the last reply.
+    assert(!exchange_frame(q,4,11));
+    lock_session();
+    assert(!exchange_frame(q,12,11));
+    unlock_session();
+    q[8]=1;q[7]=0;
+    assert(!exchange_frame(q,12,0xfffffff0u));
+    unsigned token=desired;
+    assert(token && requested_session(20)==token);
+    q[5]++;
+    assert(!exchange_frame(q,12,25));
+    disconnect_session(token);
+    assert(desired && desired!=token);
+    reset_stream();
+}
 int main(void){
+    recovery();
     dummy[5]=(U)api;
     ctxbuf[0xfcc/4]=(U)list; ctxbuf[0xfd8/4]=3;
     ctxbuf[0x10a8/4]=(U)list;ctxbuf[0x10ac/4]=(U)(list+3072);

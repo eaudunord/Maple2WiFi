@@ -37,7 +37,7 @@ self.usb = serial.Serial(
 
 Skip explicit RTS and DTR changes on this PTY. Use the resolved slave in the existing pppd command, for example `os.path.realpath(self.usb_serial_port)`, with `115200 local nocrtscts`. Retain working addressing, DNS, echo, authentication, routing and CONNECT timing options. The handler must relinquish the slave before pppd reads it and resume only after pppd exits. Preserve any PPP bytes immediately following CONNECT.
 
-The link stays open on TCP disconnect. Use PPP echo timeout or an equivalent link-loss check. A fresh TCP connection clears queued PTY bytes. The bridge removes its link on Ctrl+C. If a crash left a stale link, check its target and stop the old process before restarting. Use `--link PATH` for an alternate link, and update the probe and modem handler accordingly.
+The link stays open on TCP disconnect. Use PPP echo timeout or an equivalent link-loss check. A fresh TCP connection clears queued PTY bytes. The adapter retries if the listener starts late and bounds each pending TCP connection attempt to eight seconds. If an established stream or Wi-Fi link fails, hang up and dial again once connectivity returns. Old session bytes are never intentionally replayed into the next call. The bridge removes its link on Ctrl+C. If a crash left a stale link, check its target and stop the old process before restarting. Use `--link PATH` for an alternate link, and update the probe and modem handler accordingly.
 
 ## Isolate failures
 
