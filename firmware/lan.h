@@ -10,7 +10,9 @@ static const volatile struct {
     lan_settings settings;
 } lan_config={"MAPLE-LAN-CFG01",{0}};
 static lan_settings lan;
+#ifndef M2W_SPLIT
 static struct acd probe;
+#endif
 static bool ip_conflict;
 static uint32_t conflict_time;
 
@@ -20,6 +22,9 @@ static ip4_addr_t lan_ip(const uint8_t bytes[4]){
     return ip;
 }
 
+#ifdef M2W_SPLIT
+#include "game_lan.h"
+#else
 static void static_event(struct netif *n,acd_callback_enum_t event){
     if(event==ACD_IP_OK && netif_is_link_up(n)){
         ip4_addr_t ip=lan_ip(lan.ip),mask=lan_ip(lan.mask),gw=lan_ip(lan.gateway);
@@ -51,3 +56,4 @@ static void lan_poll(struct netif *n){
     if(ip_conflict && netif_is_link_up(n) && sys_now()-conflict_time>=30000u)
         static_link(n);
 }
+#endif

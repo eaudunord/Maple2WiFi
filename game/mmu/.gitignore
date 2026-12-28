@@ -1,0 +1,6 @@
+/out/
+/cdroot/
+*.cdi
+*.iso
+*.bin
+/private/

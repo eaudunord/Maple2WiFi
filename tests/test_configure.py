@@ -36,6 +36,9 @@ with tempfile.TemporaryDirectory() as folder:
     check("direct", b"46.101.91.123")
     run([], ["2", "test-only", "192.0.2.1"])
     check("bridge", b"192.0.2.1")
+    run(["bridge","--debug-host","192.0.2.21"], ["test-only","192.0.2.1"])
+    bridge=(cfg.DIST/"PRIVATE-Bridge-Debug.uf2").read_bytes()
+    assert bytes(bridge[i] for i in cfg.positions(bridge,b"MAPLE-DEBUG-01"+bytes(2),4))==bytes([192,0,2,21])
     run(["direct", "--network", "dhcp", "--dns", "192.0.2.2", "--reuse-wifi"], [])
     check("direct", b"192.0.2.2")
     run(["direct", "--network", "dhcp", "--afo-server", "192.0.2.12", "--reuse-wifi"], [])
@@ -62,6 +65,12 @@ with tempfile.TemporaryDirectory() as folder:
         raise AssertionError("Invalid static IP accepted")
     run(["direct", "--reuse-wifi"], ["2"])
     assert lan()==bytes([2])+bytes(12)
+    run(["direct", "--network", "static", "--gateway", "192.0.2.1",
+         "--debug-host", "192.0.2.21", "--reuse-wifi"], [])
+    debug = (cfg.DIST / "PRIVATE-Direct-Debug.uf2").read_bytes()
+    loc = cfg.positions(debug, b"MAPLE-DEBUG-01" + bytes(2), 4)
+    assert bytes(debug[i] for i in loc) == bytes([192, 0, 2, 21])
+    assert bytes(custom[i] for i in loc) == bytes(4)
     for mode, (_, name, _, _) in cfg.MODES.items():
         for wrong in cfg.DIST.glob("*.uf2"):
             try:

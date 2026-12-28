@@ -7,6 +7,9 @@
 #include "lwip/etharp.h"
 #include "netif/ethernet.h"
 #include "lwip/sys.h"
+#ifdef M2W_SPLIT
+#include "game_address.h"
+#endif
 #include "lan.h"
 #include "upnp.h"
 
@@ -31,6 +34,15 @@ static void tick(unsigned count){
     }
 }
 static void check_static(void){
+#ifdef M2W_SPLIT
+    ip_addr_t host,mask,router;
+    IP4_ADDR(&host,192,0,2,41);IP4_ADDR(&mask,255,255,255,0);IP4_ADDR(&router,192,0,2,1);
+    netif_set_addr(&nic,&host,&mask,&router);
+    netif_set_link_up(&nic);
+    lan.mode=LAN_UPNP;
+    lan_start(&nic);tick(150);
+    assert(game_live() && ip4_addr4(&game_ip)==98 && ip4_addr4(netif_ip4_addr(&nic))==41);
+#else
     assert(dhcp_start(&nic)==ERR_OK);
     lan=(lan_settings){LAN_STATIC,{192,0,2,98},{255,255,255,0},{192,0,2,1}};
     lan_start(&nic);
@@ -52,6 +64,7 @@ static void check_static(void){
     assert(ip4_addr_isany(netif_ip4_addr(&nic)));
     tick(150);
     assert(netif_ip4_addr(&nic)->addr==lan_ip(lan.ip).addr);
+#endif
 }
 static unsigned adds;
 static int scenario;

@@ -36,6 +36,15 @@ static const uint8_t glyphs[][5]={
 static const char alphabet[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZmaplewif.-: ";
 _Static_assert(sizeof(glyphs)/5==sizeof(alphabet)-1,"font table mismatch");
 static uint8_t screen[8][128],shown[8][128];
+static char panel_mac[18];
+static void format_mac(const uint8_t *mac){
+    static const char hex[]="0123456789ABCDEF";
+    for(int i=0;i<6;i++){
+        panel_mac[3*i]=hex[mac[i]>>4];
+        panel_mac[3*i+1]=hex[mac[i]&15];
+        panel_mac[3*i+2]=i==5?0:':';
+    }
+}
 static uint8_t panel_addr;
 static unsigned tile;
 static bool pending;
@@ -79,7 +88,11 @@ static void draw_status(const char *ip,const char *state,const char *detail,
     memset(screen,0,sizeof(screen));
     label(0,1,"maple2wifi");
 #ifdef MAPLE_DIRECT
+#ifdef M2W_USB_ETH
+    label(0,89,wired?"ETH":"DIRECT");
+#else
     label(0,89,"DIRECT");
+#endif
 #else
     label(0,89,"BRIDGE");
 #endif

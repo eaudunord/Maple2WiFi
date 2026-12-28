@@ -34,7 +34,12 @@ enum { LAN_DHCP,LAN_STATIC,LAN_UPNP };
 static struct {int mode;} lan;
 static bool ip_conflict;
 static const char *igd_status(void){return "PORT CONFLICT 7980";}
-static bool network_up,afo_active,afo_replied,carrier_lost,peer,dialing;
+static bool network_up,afo_active,afo_replied,carrier_lost,dialing;
+enum {T_DATA=3};
+static struct {unsigned state;} tunnel;
+enum {PPP_PHASE_AUTHENTICATE=7,PPP_PHASE_NETWORK=9,PPP_PHASE_TERMINATE=11};
+static struct {unsigned phase;} test_peer,*peer;
+static struct {struct {unsigned bytes;} stream[2];} negotiation;
 #define MODE "direct"
 #else
 static bool bridge_lost,connected,client;
@@ -76,13 +81,27 @@ int main(int argc,char **argv){
     unsigned old=writes;
     sample(CYW43_LINK_UP,"idle");
     assert(writes==old);
+    format_mac((uint8_t[]){0,1,0xab,0xcd,0xef,0xff});
+    assert(!strcmp(panel_mac,"00:01:AB:CD:EF:FF"));
     active=1;
     down.head=150000;up.tail=9485;
 #ifdef MAPLE_DIRECT
-    peer=true;
+    peer=&test_peer;
+    sample(CYW43_LINK_UP,"wait");
+    negotiation.stream[0].bytes=10;
+    sample(CYW43_LINK_UP,"lcp");
+    peer->phase=PPP_PHASE_NETWORK;
+    sample(CYW43_LINK_UP,"ipcp");
     sample(CYW43_LINK_UP,"ppp");
     network_up=true;
     sample(CYW43_LINK_UP,"online");
+    draw_status("192.168.100.123","PPP UP    115200 BPS","TX  0.0 RX  0.0 KBPS",9485,150000);
+    assert(!memcmp(pixels,screen,sizeof(screen)));
+    up.head+=11520;down.tail+=5760;
+    for(int i=0;i<3;i++)sample(CYW43_LINK_UP,"rates");
+    draw_status("192.168.100.123","PPP UP    115200 BPS","TX 92.2 RX 46.1 KBPS",9485,150000);
+    assert(!memcmp(pixels,screen,sizeof(screen)));
+    active++;
     afo_active=afo_replied=true;
 #else
     client=true;
@@ -92,7 +111,8 @@ int main(int argc,char **argv){
     sample(CYW43_LINK_UP,"active");
     // Confirm exact visible text, including the target Pi address.
 #ifdef MAPLE_DIRECT
-    draw_status("192.168.100.123","PPP CONNECTED","AFO REPLY - UDP 7980",9485,150000);
+    draw_status("192.168.100.123","PPP UP    115200 BPS","AFO REPLY - UDP 7980",9485,150000);
+    memset(screen[6],0,128);label(6,1,"TX  0.0 RX  0.0 KBPS");
 #else
     draw_status("192.168.100.123","DREAMPI CONNECTED","PI 192.168.100.100",9485,150000);
 #endif
@@ -100,11 +120,15 @@ int main(int argc,char **argv){
 #ifdef MAPLE_DIRECT
     lan.mode=LAN_UPNP;
     sample(CYW43_LINK_UP,"upnp");
-    draw_status("192.168.100.123","PPP UP - AFO REPLY","PORT CONFLICT 7980",9485,150000);
+    draw_status("192.168.100.123","AFO REPLY 115200 BPS","PORT CONFLICT 7980",9485,150000);
+    memset(screen[6],0,128);label(6,1,"TX  0.0 RX  0.0 KBPS");
     assert(!memcmp(pixels,screen,sizeof(screen)));
     lan.mode=LAN_STATIC;ip_conflict=true;
     sample(CYW43_LINK_NOIP,"conflict");
     draw_status(NULL,"IP CONFLICT","RETRY IN 30 SECONDS",0,0);
+    memset(screen[7],0,128);
+    label(7,1,"MAC ");
+    label(7,25,panel_mac);
     assert(!memcmp(pixels,screen,sizeof(screen)));
 #endif
     up.tail=down.head=0xffffffff;

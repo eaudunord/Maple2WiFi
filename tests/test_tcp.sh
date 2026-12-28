@@ -11,6 +11,8 @@ flags=(-g -O1)
 if [[ "${SANITIZE:-0}" == 1 ]]; then
   flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all)
 fi
+gcc "${flags[@]}" tests/test_ce.c -o "$out/ce"
+"$out/ce"
 for test in tcp network; do
 gcc "${flags[@]}" -DSYS_LIGHTWEIGHT_PROT=0 -DLWIP_NETIF_LOOPBACK=1 -DLWIP_HAVE_LOOPIF=1 \
   -I firmware -I "$src/include" -I "$lw/contrib/ports/unix/port/include" \

@@ -1,5 +1,14 @@
 # Maple2WiFi
 
+Connect a Dreamcast to the network through a Pico 2 W on Maple port D. Choose the setup that matches your hardware.
+
+| Setup | What to use |
+| --- | --- |
+| GDEMU and openMenu | [Start here](CHECKPOINT.md) with the [Dual-Direct installer](firmware/templates/Dual-Direct.uf2), [16 game bundles](patches/packages/README.md) and [companion menu](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle). The original disc image stays unchanged. |
+| Standalone Quake III Arena or Alien Front Online | [Apply a DCP and configure a template](#standalone-quick-start). This route supports direct Wi-Fi or a DreamPi serial bridge. |
+
+The openMenu build supports browser configuration, optional USB Ethernet, separate management and game addresses, local patch delivery and paired firmware updates. See the [hardware checklist](Hardware-QA.html) and [roadmap](ROADMAP.md).
+
 ## Project status — Proof of concept
 
 Maple2WiFi demonstrates how the Dreamcast Maple bus can provide a network connection for existing commercial games. With a Pico 2 W on controller port D, the US release of Quake III Arena has successfully joined online game servers on original Dreamcast hardware in both Direct Wi-Fi and DreamPi bridge modes.
@@ -8,15 +17,19 @@ Maple2WiFi demonstrates how the Dreamcast Maple bus can provide a network connec
 
 The goal is for the Dreamcast community to take this work further. Fork the project, improve the firmware, port it to other adapters or add support for another game. Contributions, independent implementations and commercial integrations are welcome. The [Maple protocol and porting notes](PROTOCOL.md) are a good place to start.
 
-**Firmware test status** — The current templates include session recovery changes tested on the host. Hardware confirmation applies to the original builds. Keep your last working private UF2 for rollback. The Quake III patch is unchanged. Alien Front Online is an experimental US v1.000 port awaiting its first console test.
+**Expansion slot compatibility** is a release requirement for all Maple2WiFi networking patches. Test gameplay, browser and return paths through the Pico with the modem, broadband adapter, LAN adapter and an empty slot. See the [slot checks and hardware gate](game/runtime/RELOAD.md#expansion-slot-requirement) for coverage and limitations.
 
-## Networking modes
+**Firmware test status** — The standalone templates include session recovery changes tested on the host. Hardware confirmation applies to the original builds. Keep your last working private UF2 for rollback. The Quake III patch is unchanged. Alien Front Online v1.000 US reached the lobby on hardware. Gameplay with general TCP forwarding still needs a console retest.
 
-Each [game patch](patches/README.md) works with either mode. Switch modes by changing the Pico firmware.
+The [AFO-specific resident loader](game/resident/README.md) reached an online match on hardware with a stock disc image. The experimental [shared Katana hook](game/shared/README.md) uses one relocatable driver across AFO and both T13306M discs. The shared build has only been tested offline.
+
+## Standalone DCP networking modes
+
+Each [standalone DCP](patches/README.md) works with either mode. Switch modes by changing the Pico firmware.
 
 | Mode | Where PPP ends | What you need |
 | --- | --- | --- |
-| [Direct Wi-Fi](DIRECT.md) | Pico 2 W | Wi-Fi and a router. Start here for Quake III. |
+| [Direct Wi-Fi](DIRECT.md) | Pico 2 W | Outbound IPv4 TCP and UDP over Wi-Fi. Start here for Quake III. |
 | [DreamPi bridge](DREAMPI.md) | DreamPi | A Linux host running the bridge, a Hayes responder and pppd. |
 
 Select **Internet Game** in Quake III or **Online** in Alien Front Online. Both use dial-up settings and keep the original modem commands and PPP stack. This prototype does not enable Quake III's broadband adapter menu.
@@ -29,7 +42,7 @@ Select **Internet Game** in Quake III or **Online** in Alien Front Online. Both 
 
 This standalone firmware replaces the adapter's controller, VMU and Bluetooth functions while installed. Save your original firmware for rollback. Additional games, USB4Maple and BlueRetro hardware would require separate ports.
 
-## Quick start
+## Standalone quick start
 
 1. Download the repository ZIP from **Code → Download ZIP** and extract it if you haven't already. Keep the folders together. Both blank Pico 2 W templates are included.
 2. [Choose the matching DCP](patches/README.md) and apply it to a clean US disc image using Universal Dreamcast Patcher. The game needs no compiler or command-line tools. If you already use the working Maple image, keep it.
@@ -49,11 +62,13 @@ This standalone firmware replaces the adapter's controller, VMU and Bluetooth fu
 
 6. Wait for the drive to disappear, disconnect USB and plug the adapter into port D. Follow [Direct Wi-Fi](DIRECT.md) or [DreamPi bridge](DREAMPI.md) to connect.
 
+Read the Wi-Fi MAC on the bottom line of the Pico display when no game is connected.
+
 No SDK, compiler or Python packages are needed for setup. The [direct template](firmware/templates/QuakeIII-Direct-template.uf2) and [bridge template](firmware/templates/maple_net-template.uf2) have empty settings. Flash only the generated file. If a template check fails, extract a fresh copy of the entire ZIP.
 
 When using DHCP the Pico advertises `maple2wifi` over DHCP. [Alien Front Online](game/ALIEN_FRONT.md) needs UDP 7980 forwarded to the correct LAN address for the selected mode.
 
-## OLED status
+## Standalone OLED status
 
 Both firmware modes automatically detect the optional 128×64 SSD1306 on GP4 (SDA) and GP5 (SCL), at I²C address 0x3C or 0x3D. No setup is needed. A missing screen leaves networking enabled. A display write failure disables further screen updates until reboot.
 
@@ -90,6 +105,7 @@ Maple2WiFi's original code and documentation are available under the [MIT Licens
 
 ## Further reading
 
+- [Potential roadmap and native game API](ROADMAP.md)
 - [Build prerequisites, tests and validation](BUILD.md)
 - [Maple protocol and porting notes](PROTOCOL.md)
 - [Credits and upstream references](CREDITS.md)

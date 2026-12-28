@@ -23,3 +23,4 @@ Keep the following notices with the Pico 2 W templates and derived firmware. The
 - [Pico SDK](firmware/notices/pico-sdk.txt) and [printf](firmware/notices/printf.txt)
 - [CYW43 driver](firmware/notices/cyw43.txt) and [lwIP](firmware/notices/lwip.txt)
 - [Newlib](firmware/notices/newlib.txt) and [TinyUSB](firmware/notices/tinyusb.txt)
+- [FatFs](firmware/notices/fatfs.txt) and [Mbed TLS](firmware/notices/mbedtls.txt) for Dual-Direct

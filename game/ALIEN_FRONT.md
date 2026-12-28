@@ -1,6 +1,8 @@
 # Alien Front Online v1.000 (USA)
 
-**Experimental.** The disc rebuild, patch decode and simulated network traffic have been verified. Console boot, login, voice and actual gameplay still need testing.
+**Experimental.** The DTR update passed a byte-for-byte patch decode. Disc rebuild and simulated traffic tests covered the earlier version. A console reached the lobby and briefly listed a created game with the earlier firmware. The AFO-specific openMenu loader subsequently reached an online match on hardware. Hosting, voice and the shared hook remain unconfirmed.
+
+The separate [Live MMU 01 openMenu build](live/README.md) got online through the Pico on two hardware boots, including one with the physical modem removed. It uses the stock disc. The DCP instructions below are for the patched-disc build.
 
 1. Apply [AlienFrontOnline-Maple.dcp](../patches/AlienFrontOnline-Maple.dcp) using the [patching guide](../patches/README.md). The tested source is the original five-track US GDI.
 2. [Configure the adapter](../README.md) with the current firmware. The direct file is still called `PRIVATE-QuakeIII-Direct.uf2`. Older Quake-only builds lack the AFO redirect.
@@ -16,9 +18,9 @@
 
 ## Direct firmware behaviour
 
-The game retains its original server address. For TCP to 63.251.242.131 the Pico translates both addresses and the client port, preserves the server port and reverses the translation on replies. The default destination is 146.185.135.179 from [DreamPi's AFO address feed](https://dreamcast.online/afo.txt). This is a snapshot. If it changes, run `python3 configure.py direct --afo-server ADDRESS` with the new IPv4 address and reflash. On Windows use `py` instead of `python3`.
+The game retains its original server address. For TCP to 63.251.242.131 on port 8080 the Pico translates both addresses and the client port, preserves the server port and reverses the translation on replies. The default destination is 146.185.135.179 from [DreamPi's AFO address feed](https://dreamcast.online/afo.txt). This is a snapshot. If it changes, run `python3 configure.py direct --afo-server ADDRESS` with the new IPv4 address and reflash. On Windows use `py` instead of `python3`.
 
-Up to eight translated TCP connections are tracked for five minutes of inactivity. The first valid outbound SYN to the legacy server also reserves UDP 7980, allowing previously unseen peers to send to the console. Hangup clears the socket and translation state. No inbound TCP rule is needed. Keep the DreamPi listener on the LAN and do not use a DMZ.
+The lobby returns a gameplay address and port. These use [ordinary TCP and UDP forwarding](../DIRECT.md#limits). The first valid outbound SYN to the legacy lobby also reserves UDP 7980, allowing previously unseen peers to send to the console. Hangup clears the socket and translation state. No inbound TCP rule is needed. Keep the DreamPi listener on the LAN and do not use a DMZ.
 
 ## Rebuilding and verification
 
@@ -33,7 +35,7 @@ The builder also accepts an extracted stock `1ST_READ.BIN`. It checks the 2,307,
 | Artifact | SHA-256 |
 | --- | --- |
 | Original executable | `d64999653917c570be5164a1c82e113f527f5886b8240924a14c65287d22ef1b` |
-| Patched executable | `ff534101e7af0083ad980801f0e27a6a2d764c7af9e9e097801b6e02b27b9514` |
-| DCP | `304be729078211bd74e670d7b9d243e35ed07bab28f738ed7624f514008786e6` |
+| Patched executable | `be02b6a1f88f96c1dfed2cfa3e0c714e948bdb0648255f8829d2b0e4ef48965f` |
+| DCP | `056f1ede5d21a31f637e70b4683ed5a7bf033cb6ada655dc5a510dd2d836e704` |
 
 The US build uses addresses based at 0x0C010000. At file offset 0x10C the probe mask changes from 15 to 8 to select the internal modem path. The DTE factory at 0x0C1F4240 loads replacement Open, Close and SetEvent pointers from 0x0C1F4344 through 0x0C1F434C. The automatic Maple list finalizer call at 0x0C20EB04 uses the literal at 0x0C20EB64. The Maple context pointer is at 0x0CCC998C and the timer routine at 0x0C20B5FC. The driver uses the uncached P2 alias for DMA reads. The reused region 0x0C2406B8 through 0x0C24164B matches the stock modem data displaced by the Quake III driver. Stock physical modem routines still reference this space, so the patch depends on those routines remaining inactive.

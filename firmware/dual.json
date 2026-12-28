@@ -1,0 +1,50 @@
+{
+  "version": [
+    1,
+    0
+  ],
+  "unpartitioned": {
+    "permissions": {
+      "secure": "rw",
+      "nonsecure": "rw",
+      "bootloader": "rw"
+    },
+    "families": [
+      "absolute"
+    ]
+  },
+  "partitions": [
+    {
+      "name": "Maple A",
+      "start": "8K",
+      "size": "732K",
+      "id": 0,
+      "permissions": {
+        "secure": "rw",
+        "nonsecure": "rw",
+        "bootloader": "rw"
+      },
+      "families": [
+        "rp2350-arm-s"
+      ]
+    },
+    {
+      "name": "Maple B",
+      "start": "2560K",
+      "size": "732K",
+      "id": 0,
+      "permissions": {
+        "secure": "rw",
+        "nonsecure": "rw",
+        "bootloader": "rw"
+      },
+      "families": [
+        "rp2350-arm-s"
+      ],
+      "link": [
+        "a",
+        0
+      ]
+    }
+  ]
+}

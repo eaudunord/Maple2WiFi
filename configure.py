@@ -13,9 +13,9 @@ DIST = ROOT / "dist"
 TEMPLATES = ROOT / "firmware" / "templates"
 MODES = {
     "direct": ("QuakeIII-Direct-template.uf2", "PRIVATE-QuakeIII-Direct.uf2",
-               b"MAPLE-DIRECT-01\0", "08aff3d42ffc94f2e2d8e1f8ef395324ad0fefd69f9183a39b8b144c69181dc7"),
+               b"MAPLE-DIRECT-01\0", "e08fa89e5e5fad014b5c19e8b8af1cd824e4cb5a64af8457b3e4ddefd76c0b48"),
     "bridge": ("maple_net-template.uf2", "PRIVATE-Pico2W.uf2",
-               b"MAPLE-NET-CFG01\0", "9f086e98194445be26422207bdf15f97e3def67e74b96035f34b4904fa3f7b0e"),
+               b"MAPLE-NET-CFG01\0", "d3ce1c5e3261b1d74d0b56d05b4de633784b2222a0b1828c5999c2751ec10acf"),
 }
 FIELDS = struct.Struct("33s65s16s")
 
@@ -144,6 +144,7 @@ def main():
     parser.add_argument("--ip", help="Static mode Pico IPv4 address")
     parser.add_argument("--netmask", help="Static subnet mask or prefix length")
     parser.add_argument("--afo-server", type=ipaddress.IPv4Address, help="Override Alien Front Online server IPv4 address")
+    parser.add_argument("--debug-host", type=ipaddress.IPv4Address, help="Send diagnostics to this LAN PC on UDP 47980")
     parser.add_argument("--dns", help="Direct mode DNS IPv4 address")
     parser.add_argument("--reuse-wifi", action="store_true", help="Use Wi-Fi settings from a previous bridge setup for direct mode")
     parser.add_argument("--template", type=Path, help="Use a trusted local build instead of the bundled template")
@@ -158,6 +159,10 @@ def main():
         parser.error("--dns, --afo-server and --reuse-wifi require direct mode")
     if mode == "bridge" and any(v is not None for v in (args.network, args.ip, args.gateway, args.netmask)):
         parser.error("DreamPi handles forwarding in bridge mode. Use a separate DHCP lease for the Pico.")
+    host = args.debug_host
+    if host and (host.is_multicast or host.is_loopback or host.is_reserved
+                 or host.packed[0] == 0):
+        parser.error("--debug-host requires a LAN unicast address")
     raw, offsets = prepare(mode, args.template)
     if mode == "direct":
         settings = lan_settings(args)
@@ -181,6 +186,11 @@ def main():
     if args.afo_server:
         for i, octet in zip(positions(raw, b"MAPLE-AFO-IP-01\0", 4), args.afo_server.packed):
             data[i] = octet
+    if host:
+        for i, octet in zip(positions(raw, b"MAPLE-DEBUG-01\0\0", 4), host.packed):
+            data[i] = octet
+        path = path.with_name(f"PRIVATE-{mode.title()}-Debug.uf2")
+        print("LAN debug enabled for", host, "UDP 47980. Peer addresses will be visible.")
     save(path, data)
     print("Verified private firmware. Flash this file using BOOTSEL:", path)
     print("Keep it private. It contains your Wi-Fi credentials.")
@@ -188,7 +198,13 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        import sys
+        if sys.argv[1:2] == ["sd"]:
+            import setup_sd
+            del sys.argv[1]
+            setup_sd.main()
+        else:
+            main()
     except (OSError, ValueError, EOFError, getpass.GetPassWarning) as exc:
         raise SystemExit(f"Setup failed: {exc}") from None
     except KeyboardInterrupt:

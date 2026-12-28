@@ -43,7 +43,7 @@ bash tests/test_direct.sh
 - The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It runs both game variants and covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
 - The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
 - The TCP script also tests static address conflicts, retries, reconnects and a simulated UPnP gateway with lease renewal, existing rules, conflicts and error responses. It never connects to your router. The TCP test runs the firmware bridge against a real lwIP loopback listener. It covers delayed startup, clock and ring wrap, remote close, simulated Wi-Fi loss and redial.
-- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 367 offline UDP round trips, synthetic AFO TCP translation and incoming UDP 7980, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
+- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 371 offline UDP round trips, simultaneous TCP to the lobby and a separate gameplay server, LAN destinations, port reuse, TCP table pressure, DNS routing and incoming UDP 7980, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
 - Optional `bash tests/test_direct.sh --live` sends an actual DNS query and protocol 43 master request through host sockets. It depends on external servers and may fail independently of the offline tests.
 
 ## Evidence and remaining tests
@@ -51,3 +51,26 @@ bash tests/test_direct.sh
 The current templates have passed host tests and still need a hardware retest. Keep a copy of your previous private UF2 for rollback. Both original modes reached an online Quake III game server in user hardware tests. The DreamPi test used the game browser. The direct implementation also returned 24 entries during a separate live host query. Server availability changes.
 
 For a new board or port, check controller input, browser refresh, joining, sustained play, idle time, hangup, repeated dials, link loss and recovery. Test VMU saves and other peripheral activity under load. Host tests cannot establish physical timing or frame-rate impact.
+
+## Optional private build
+
+See [PPP VPN diagnostic](VPN.md) for a separate build that requires operator permission and private profiles.
+
+See [paired OTA firmware](OTA.md) for the optional Pico 2 W partitioned USB installer and subsequent LAN updates.
+
+## Dual-Direct checkpoint build
+
+For [openMenu setup](CHECKPOINT.md) use the [included installer](firmware/templates/Dual-Direct.uf2). To rebuild, use Pico SDK 2.3.1 with submodules, an Arm embedded GCC toolchain, CMake, Python 3 with cryptography and picotool. The three generated headers under firmware/catalog freeze the Direct catalog ABI and frame data. They are also the inputs for setup_server.py. Keep them together with whitelist.json. No pairing key or vendor image is needed.
+
+```sh
+cmake -S firmware -B build/dual-direct -DCMAKE_BUILD_TYPE=Release \
+  -DMAPLE_DIRECT=ON -DM2W_BBA=ON -DM2W_TIMING=ON -DM2W_USB_ETH=ON \
+  -DM2W_SD_CONFIG=ON -DM2W_OTA=ON -DM2W_DUAL_BOOT=ON \
+  -DM2W_PATCH_DIR="$PWD/firmware/catalog"
+cmake --build build/dual-direct --parallel
+python3 dual_boot.py build/dual-direct/maple_net.uf2 build/Dual-Direct.uf2
+```
+
+Flash only the final installer through BOOTSEL. The optional vendor slot stays untouched. See [dual boot](DUAL-BOOT.md) before changing layouts. The [companion fork](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md) ships the matching menu executables. Rebuilding the diagnostic loader from scratch also requires generated game-specific inputs from your own images. The current default shared CMake target alone will not reproduce the distributed loader.
+
+For the offline Python and host DMA tests, run `python3 -B -m unittest discover -s tests` in Linux with GCC and UDP loopback port 47980 available. The loopback test starts its own listener.

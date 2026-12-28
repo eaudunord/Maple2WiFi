@@ -1,0 +1,7 @@
+payload.h
+check-loader
+out/
+cdroot/
+IP.BIN
+boot.iso
+*.cdi

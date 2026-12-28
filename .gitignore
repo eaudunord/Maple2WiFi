@@ -29,6 +29,11 @@
 *.local
 *.pem
 *.key
+private_update.h
+vpn_profiles.h
+*.ovpn
+**/vpn/*.conf
+paired-patches/
 __pycache__/
 *.py[cod]
 .venv/
@@ -36,3 +41,21 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+ota-request
+ota-request.tmp
+
+# Never commit SD credentials or provisioned profiles
+**/M2W/CONFIG.INI
+**/M2W/SAFE?.BIN
+**/M2W/VPN?.BIN
+!/firmware/templates/Dual-Direct.uf2
+*.m2w
+!/patches/packages/*.m2w
+/logs/
+*.conf
+*.p12
+*.pfx
+*.crt
+*.secrets
+server.list
+**/M2W/

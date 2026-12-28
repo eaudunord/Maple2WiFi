@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo="$PWD"
+sdk="${PICO_SDK_PATH:?Set PICO_SDK_PATH}"
+d=$(mktemp -d)
+trap 'rm -rf -- "$d"' EXIT
+cd "$d"
+cp "$repo/firmware/vpn_tls.h" .
+export CFLAGS="-I$d -DMBEDTLS_CONFIG_FILE=\\\"vpn_tls.h\\\""
+cmake -S "$sdk/lib/mbedtls" -B tls -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DMBEDTLS_FATAL_WARNINGS=OFF >/dev/null
+cmake --build tls --target mbedcrypto -j6 >/dev/null
+gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \
+    "$repo/tests/test_ota.c" -Ltls/library -lmbedcrypto -o device
+PYTHONPATH="$repo" python3 -B "$repo/tests/test_ota.py" ./device "$@"
+
+# Exercise SD mode with its own OTA authorization context and simulated vault.
+gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' -DM2W_SD_CONFIG \
+    "$repo/tests/test_ota.c" -Ltls/library -lmbedcrypto -o sd_device
+M2W_SD_CONFIG=1 PYTHONPATH="$repo" python3 -B "$repo/tests/test_ota.py" ./sd_device
+gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \
+    "$repo/tests/test_sd_settings.c" -Ltls/library -lmbedcrypto -o sd_settings
+./sd_settings
+
+gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' -DM2W_SD_CONFIG -DM2W_DUAL_BOOT \
+    "$repo/tests/test_ota.c" -Ltls/library -lmbedcrypto -o dual_device
+M2W_DUAL_BOOT=1 M2W_SD_CONFIG=1 PYTHONPATH="$repo" python3 -B "$repo/tests/test_ota.py" ./dual_device
+
+for test in test_dcnow test_dc_profile test_repository test_setup_session; do
+    gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \
+        "$repo/tests/$test.c" -Ltls/library -lmbedcrypto -o "$test"
+    if [ "$test" = test_repository ]; then
+        PYTHONPATH="$repo" python3 -B "$repo/tests/test_repository.py" | ./test_repository
+    else
+        "./$test"
+    fi
+done

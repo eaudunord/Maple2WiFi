@@ -61,8 +61,24 @@ int main(void){
     put(&up,input,sizeof(input));
     poll_for(80);
     assert(!used(&up) && used(&down)==sizeof(input));
+    assert(uncredited==sizeof(input));
     take(&down,output,sizeof(output));
     assert(!memcmp(input,output,sizeof(input)));
+    poll_for(5);assert(!uncredited);
+    // Stall the consumer for a full window and retain a tail at the sender.
+    for(unsigned i=0;i<64;i++){
+        assert(tcp_write(server,input,sizeof input,TCP_WRITE_FLAG_COPY)==ERR_OK);
+        tcp_output(server);poll_for(2);
+    }
+    poll_for(80);
+    assert(uncredited==used(&down) && uncredited<=TCP_WND && uncredited<64*sizeof input);
+    for(unsigned i=0;i<64;i++){
+        poll_for(5);
+        assert(used(&down)>=sizeof(output));
+        take(&down,output,sizeof(output));
+        assert(!memcmp(input,output,sizeof input));
+    }
+    poll_for(5);assert(!used(&down) && !uncredited);
     assert(tcp_close(server)==ERR_OK);server=NULL;
     poll_for(250);
     assert(!client && !online && !desired && !connected && !server);

@@ -13,7 +13,7 @@ static struct {
     enum igd_phase phase;
     struct udp_pcb *udp;
     struct tcp_pcb *tcp;
-    ip_addr_t gateway,local;
+    ip_addr_t gateway,local,target;
     char host[16],address[16],path[256],service[80],owner[40];
     char response[24576],request[1792],body[1200];
     uint16_t port;
@@ -257,7 +257,11 @@ manual:
 }
 
 static void ig_poll(struct netif *wifi,bool needed){
-    if(!needed || !wifi || !ip_addr_cmp(&ig.gateway,netif_ip4_gw(wifi)) ||
+    if(!needed || !wifi ||
+#ifdef M2W_SPLIT
+       !ip_addr_cmp(&ig.target,&game_ip) ||
+#endif
+       !ip_addr_cmp(&ig.gateway,netif_ip4_gw(wifi)) ||
        !ip_addr_cmp(&ig.local,netif_ip4_addr(wifi))){
         if(ig.phase!=IG_IDLE){
             ig_release();
@@ -269,7 +273,12 @@ static void ig_poll(struct netif *wifi,bool needed){
         ig.gateway=*netif_ip4_gw(wifi);
         ig.local=*netif_ip4_addr(wifi);
         ip4addr_ntoa_r(&ig.gateway,ig.host,sizeof(ig.host));
+#ifdef M2W_SPLIT
+        ig.target=game_ip;
+        ip4addr_ntoa_r(&ig.target,ig.address,sizeof(ig.address));
+#else
         ip4addr_ntoa_r(&ig.local,ig.address,sizeof(ig.address));
+#endif
         snprintf(ig.owner,sizeof(ig.owner),"Maple2WiFi-%lu",(unsigned long)sys_now());
         ig.ours=ig.found=false;
         ig_enter(IG_DISCOVER,4500);

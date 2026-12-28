@@ -15,12 +15,12 @@ If patching fails, check the original release and confirm the patch was download
 
 ## Verification
 
-The included 1,407-byte DCP contains only `QUAKE3/Q3_USA.BIN.xdelta`. Its SHA-256 is `96aede85207646cd6980b46ad160ff2f03b4b57e6b5a53bbf17306052cf40252`. Universal Dreamcast Patcher v2.1.8 rebuilt the tested US GDI with only the game executable changed among 477 filesystem files. Track positions can move during the rebuild, so compare the executable hash rather than the whole image.
+The included 1,629-byte DCP contains only `QUAKE3/Q3_USA.BIN.xdelta`. Its SHA-256 is `c834e81973eae5d9e161888e7dcf00af9901cff4ea35ea5fc537166f853bab6c`. The DTR revision passed a byte-for-byte delta decode. Universal Dreamcast Patcher v2.1.8 rebuilt the earlier US GDI with only the game executable changed among 477 filesystem files. Track positions can move during the rebuild, so compare the executable hash rather than the whole image.
 
 | File | SHA-256 |
 | --- | --- |
 | Stock Q3_USA.BIN, 1,316,164 bytes | `42b40b4f2e94b56f16d81fbb132987a48f231a5d02962d0498e8e5a917cdd5ae` |
-| Tested Maple build | `a94df6b1f0ffc302e50019823a3e00e5c7c47b47ca2526173086b3344ff30e32` |
+| DTR build | `5a05aa297c2fd3dba80a801716c3607bb9d3e774f0df994539701a5439bad1f6` |
 
 ## Optional developer build
 
@@ -49,3 +49,7 @@ Boot `build/full/disc/disc.gdi` with its adjacent track files. The script regene
 Both build options require a new or empty output directory. Only share the verified delta-only DCP. Keep the full executable, disc, disassembly and qa.json private. The linker may warn about the intermediate ELF's combined read/write/execute segment. The game loads a flat binary with embedded writable state.
 
 See [transport notes](../PROTOCOL.md) for hook locations and limits.
+
+## Compatibility survey
+
+Use the [read-only scanner](../tools/COMPATIBILITY.md) in `tools/compat_scan.py` to compare original modules with the Quake III and AFO driver signatures before planning a port.
