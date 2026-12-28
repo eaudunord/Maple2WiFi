@@ -303,18 +303,21 @@ static void begin_ppp(void){
     memset(negotiation.stream,0,sizeof negotiation.stream);
     dbg_event("PPP_LISTEN",IP_ADDR_ANY,0,0,0,0,0);
 #ifdef M2W_VPN
-    if(!vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
-    vpn.filter=(ipf_t){.dnat=&vpn_rules};
-    console=vpn.assigned;
-    gateway.addr=lwip_htonl(lwip_ntohl(console.addr)+1);
-#else
-    IP4_ADDR(&gateway,10,77,0,1);
+    if(profile_count){
+        if(!vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
+        vpn.filter=(ipf_t){.dnat=&vpn_rules};
+        console=vpn.assigned;
+        gateway.addr=lwip_htonl(lwip_ntohl(console.addr)+1);
+    }else
+#endif
+    {
+        IP4_ADDR(&gateway,10,77,0,1);
 #ifdef M2W_SPLIT
-    console=game_ip;
+        console=game_ip;
 #else
-    IP4_ADDR(&console,10,77,0,2);
+        IP4_ADDR(&console,10,77,0,2);
 #endif
-#endif
+    }
     peer=pppos_create(&serial_net,to_game,status_changed,NULL);
     if(!peer){carrier_lost=true;answer("NO CARRIER\r\n");return;}
     netif_set_link_callback(&serial_net,serial_link_changed);
@@ -338,7 +341,7 @@ static void hayes(uint8_t c,uint32_t now){
     if(rally_number(at+2)){tunnel_dial(now);return;}
     if(at[2]=='D' || strstr(at+2,"DT") || strstr(at+2,"DP")){
 #ifdef M2W_VPN
-        if(!vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
+        if(profile_count && !vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
 #endif
         dbg_event("DIAL_CONNECT",IP_ADDR_ANY,0,0,0,0,MODEM_BPS);
         answer("CONNECT " MODEM_RATE "\r\n");dialing=true;dial_time=now;

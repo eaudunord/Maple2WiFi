@@ -6,8 +6,6 @@
 .env
 .env.*
 *.uf2
-!/firmware/templates/maple_net-template.uf2
-!/firmware/templates/QuakeIII-Direct-template.uf2
 *.elf
 *.o
 *.a
@@ -18,8 +16,6 @@
 *.raw
 *.gdi
 *.dcp
-!/patches/QuakeIII-Maple.dcp
-!/patches/AlienFrontOnline-Maple.dcp
 *.cdi
 *.iso
 *.chd
@@ -48,7 +44,6 @@ ota-request.tmp
 **/M2W/CONFIG.INI
 **/M2W/SAFE?.BIN
 **/M2W/VPN?.BIN
-!/firmware/templates/Dual-Direct.uf2
 *.m2w
 !/patches/packages/*.m2w
 /logs/
@@ -59,3 +54,4 @@ ota-request.tmp
 *.secrets
 server.list
 **/M2W/
+!/firmware/Maple2WiFi.uf2

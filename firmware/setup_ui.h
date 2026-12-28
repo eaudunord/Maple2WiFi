@@ -120,7 +120,7 @@ static const char setup_js[]=SETUP_HTTP "Content-Type: application/javascript; c
 "  for(const k of ['debug','patch','ota','dual','dcnow'])$(k).checked=!!model[k];\n"
 "  for(const k of ['debughost','patchhost','afo'])$(k).value=model[k]=='0.0.0.0'?'':model[k];\n"
 "  $('pair').placeholder=model.paired?'Keep saved key':'64 hexadecimal digits';\n"
-"  $('services').textContent=(model.paired?'Paired':'No key saved')+' / '+model.vpn+' VPN profiles. Manage VPN files with the setup tool.';\n"
+"  $('services').textContent=(model.paired?'Paired':'No key saved')+(Number(model.vpn)?' / VPN profiles saved: '+model.vpn:' / No VPN profiles. Games use your regular internet connection.')+' Manage profiles with the setup tool.';\n"
 "  $('single').hidden=!!model.capable;$('dualpanel').hidden=!model.capable;\n"
 "  boot();lock(false);\n"
 "  if(token)statusText('Save applies both pages. HTTP is unencrypted. Use a trusted network.');\n"

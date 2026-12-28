@@ -129,7 +129,7 @@ static void dbg_poll(struct netif *sta){
             "FLOW up_peak=%u down_peak=%u busy=%u zero_credit=%u retries=%u queued=%u peak=%u overflow=%u fail=%u flushed=%u serial_full=%u rx_wait=%u tx_wait=%u\n",
             (unsigned)flow_up_peak,(unsigned)flow_down_peak,(unsigned)flow_busy,
             (unsigned)flow_zero,(unsigned)flow_retries,flow.queued,flow.peak,
-            flow.overflow,flow.failed,flow.flushed,flow.serial_full,bridge_rx_busy,bridge_tx_busy);
+            flow.overflow,flow.failed,flow.flushed,flow.serial_full,stream_rx_busy,stream_tx_busy);
 #ifdef M2W_TIMING
     len+=dc_line(dbg.msg+len,sizeof(dbg.msg)-len,now);
     len+=lobby_lines(dbg.msg+len,sizeof(dbg.msg)-len);

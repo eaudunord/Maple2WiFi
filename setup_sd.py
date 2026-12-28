@@ -5,24 +5,6 @@ import hmac
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
-import struct
-
-
-def legacy_settings(path):
-    from ota_service import parse
-    _, data = parse(path.read_bytes())
-    if data.startswith(b"M2W-SDCFG-01"+bytes(20)):
-        raise ValueError("Choose the previous personalized installer")
-    ssid, password, dns, mode, ip, mask, gw, afo, debug = struct.unpack("<33s65s16sB4s4s4s4s4s", data)
-    def field(raw):
-        return raw.split(b"\0",1)[0].decode("utf8")
-    if mode > 2:
-        raise ValueError("Unknown network mode")
-    return dict(ssid=field(ssid),password=field(password),dns=field(dns),
-                network=("dhcp","static","upnp")[mode],address=str(IPv4Address(ip)),
-                netmask=str(IPv4Address(mask)),gateway=str(IPv4Address(gw)),
-                afo=str(IPv4Address(afo)),debug_host=str(IPv4Address(debug)),
-                patch_host=str(IPv4Address(debug)))
 
 
 def vpn_files(folder, pairing):
@@ -98,7 +80,6 @@ def provision(root, values, pairing=b"", profiles=None):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("card",nargs="?",type=Path)
-    ap.add_argument("--legacy",type=Path,help="Previous private Direct or VPN UF2")
     ap.add_argument("--pair",type=Path,help="Path to the local server patch.key")
     ap.add_argument("--vpn",type=Path,help="Private folder containing server.list and .conf files")
     ap.add_argument("--debug-host",type=IPv4Address)
@@ -112,12 +93,9 @@ def main():
         root=Path(root.drive+"\\")
     if not root.is_dir() or root.resolve()==Path.cwd().resolve():
         raise ValueError("Select the Pico microSD card")
-    if args.legacy:
-        values=legacy_settings(args.legacy)
-    else:
-        values=dict(ssid=input("Wi-Fi SSID: "),password=getpass.getpass("Wi-Fi password: "),
-                    network="dhcp",address="0.0.0.0",netmask="0.0.0.0",gateway="0.0.0.0",
-                    dns="46.101.91.123",afo="146.185.135.179",debug_host="0.0.0.0",patch_host="0.0.0.0")
+    values=dict(ssid=input("Wi-Fi SSID: "),password=getpass.getpass("Wi-Fi password: "),
+                network="dhcp",address="0.0.0.0",netmask="0.0.0.0",gateway="0.0.0.0",
+                dns="46.101.91.123",afo="146.185.135.179",debug_host="0.0.0.0",patch_host="0.0.0.0")
     def yes(prompt):
         return input(prompt+" [y/N] ").lower().strip() in ("y","yes")
     values["debug"]=yes("Enable LAN debug logging?")

@@ -11,29 +11,14 @@
 #ifdef M2W_UPDATE
 #include "catalog_bus.h"
 static void cache_victim_init(void);
-#ifdef M2W_SD_CONFIG
 static atomic_bool loader_seen;
-#endif
 #ifdef M2W_OTA
 static atomic_uint ota_maple_us;
 #endif
 #endif
 #endif
-#ifdef MAPLE_DIRECT
 #include "monitor.h"
-#endif
 
-#ifndef M2W_SD_CONFIG
-static const volatile struct {
-    char marker[16],ssid[33],password[65],ip[16];
-} config={
-#ifdef MAPLE_DIRECT
-    "MAPLE-DIRECT-01",
-#else
-    "MAPLE-NET-CFG01",
-#endif
-    "","",""};
-#endif
 static uint32_t wave[256][2];
 static unsigned base,rxpc,txpc;
 static uint8_t frame[1030];
@@ -136,26 +121,21 @@ static void __not_in_flash_func(bus_loop)(void){
         }else {
             out=reply;
 #endif
-#ifdef MAPLE_DIRECT
         if((n==29 || n==97) && monitor_receive(frame,n-1)){
             out=n==97?at_ack:(frame[4]=='P'?ps_ack:monitor_ack);
             len=sizeof monitor_ack;
         }else
-#endif
         len=exchange_frame(frame,n-1,start);
 #ifdef M2W_PATCH_SERVER
         }
 #endif
         if(!len)continue;
-#ifdef M2W_SD_CONFIG
         if(!atomic_load_explicit(&loader_seen,memory_order_relaxed))loader_seen=true;
-#endif
         while(time_us_32()-start<40)tight_loop_contents();
         if(((gpio_get_all()>>base)&3)==3)send_frame(out,len);
     }
 }
 
-#ifdef MAPLE_DIRECT
 #ifdef M2W_USB_ETH
 #include "asix.h"
 #endif
@@ -165,16 +145,10 @@ static void __not_in_flash_func(bus_loop)(void){
 #endif
 #include "lan.h"
 #include "upnp.h"
-#else
-#include "bridge.h"
-#include "bridge_debug.h"
-#endif
 
 #include "display.h"
 #include "status.h"
-#ifdef M2W_SD_CONFIG
 #include "sd_import.h"
-#endif
 #ifdef M2W_OTA
 #include "ota.h"
 #endif
@@ -182,9 +156,7 @@ static void __not_in_flash_func(bus_loop)(void){
 // Keep polling lwIP during association so timeouts, teardown and pending
 // Maple OPENs continue to make progress even with an unreachable AP.
 static bool wifi_ready(uint32_t now,int status){
-#ifdef M2W_SD_CONFIG
     if(!settings.secret.ssid[0])return false;
-#endif
     static bool joined,joining;
     static uint32_t started;
     if(status==CYW43_LINK_UP){
@@ -198,11 +170,7 @@ static bool wifi_ready(uint32_t now,int status){
     if(!joining || now-started>=12000000u){
         joining=true;
         started=now;
-#ifdef M2W_SD_CONFIG
         cyw43_arch_wifi_connect_async(settings.secret.ssid,settings.secret.pass,
-#else
-        cyw43_arch_wifi_connect_async((const char*)config.ssid,(const char*)config.password,
-#endif
                                       CYW43_AUTH_WPA2_AES_PSK);
     }
     return false;
@@ -234,14 +202,11 @@ static bool ethernet_boot(void){
     return false;
 }
 #endif
-#ifdef M2W_SD_CONFIG
 #include "web_setup.h"
-#endif
 #ifdef M2W_DUAL_BOOT
 #include "dual_boot.h"
 #endif
 int main(void){
-#ifdef M2W_SD_CONFIG
     setup_switch_init();
 #ifdef M2W_DUAL_BOOT
     dual_boot();
@@ -260,15 +225,8 @@ int main(void){
     repository_paired=sd_paired(&settings.secret);
     if(repository_paired)cache_restore();
     panel_message(profile_card?"SD SETTINGS":"PICO SETTINGS","STARTING NETWORK");
-#elif defined(M2W_UPDATE)
-    cache_restore();
-#endif
     pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
-#ifdef M2W_SD_CONFIG
     copy_from_card();
-#else
-    panel_start();
-#endif
     if(cyw43_arch_init()){panel_message("WI-FI INIT FAILED","RESTART ADAPTER");return 1;}
     struct netif *sta=&cyw43_state.netif[CYW43_ITF_STA];
 #ifdef M2W_USB_ETH
@@ -287,7 +245,6 @@ int main(void){
     }
 #endif
     ip_addr_t ip;
-#ifdef M2W_SD_CONFIG
     memcpy(&ip.addr,settings.dns,4);
 #if defined(M2W_BBA) && defined(M2W_SPLIT)
     bba_force=settings.bba_force;
@@ -295,16 +252,6 @@ int main(void){
     lan.mode=settings.lan;
     memcpy(lan.ip,settings.ip,4);memcpy(lan.mask,settings.mask,4);
     memcpy(lan.gateway,settings.gw,4);
-#else
-    if(!config.ssid[0] || !ipaddr_aton((const char*)config.ip,&ip)){
-        panel_message("SETUP NEEDED - MAC",panel_mac);
-        return 2;
-    }
-#ifdef MAPLE_DIRECT
-    lan=lan_config.settings;
-#endif
-#endif
-#ifdef MAPLE_DIRECT
     lan_start(sta);
 #ifdef M2W_USB_ETH
     if(wired &&
@@ -316,24 +263,16 @@ int main(void){
     }
 #endif
     resolver=ip;
-#ifdef M2W_SD_CONFIG
     memcpy(&afo_server.addr,settings.afo,4);
     if(settings.debug)memcpy(&dbg.host.addr,settings.debug_ip,4);
 #ifdef M2W_TIMING
     timing_enabled=settings.debug;
 #endif
-#else
-    afo_init();
-    dbg_init();
-#endif
 #ifdef M2W_OTA
     ota.enabled=ota_setup();
     dbg_event(ota.enabled?"OTA_BOOT":"OTA_DISABLED",&dbg.host,0,0,0,ota.version,ota.trial);
 #endif
-#endif
-#ifdef M2W_SD_CONFIG
     setup_initial(sta);
-#endif
     int prev=-1;
     for(;;){
         cyw43_arch_poll();
@@ -346,9 +285,7 @@ int main(void){
         }
 #endif
         uint32_t now=time_us_32();
-#ifdef MAPLE_DIRECT
         lan_poll(sta);
-#endif
         int status;
         bool wifi;
 #ifdef M2W_USB_ETH
@@ -370,7 +307,6 @@ int main(void){
         now=time_us_32();
 #endif
         unsigned id=requested_session(now);
-#ifdef MAPLE_DIRECT
         bool game_online=wifi;
 #ifdef M2W_SPLIT
         game_online=wifi && game_live();
@@ -401,18 +337,11 @@ int main(void){
 #endif
         if(wifi)dbg_poll(sta);
         int led=wifi && (network_up || ((now>>(active?17:19))&1));
-#else
-        bridge_poll(wifi,id,now,&ip);
-        if(wifi)bridge_report(sta,now);
-        int led=wifi && (connected || ((now>>19)&1));
-#endif
 #ifdef M2W_OTA
         if(!ota.size)
 #endif
         panel_poll(now,status,id);
-#ifdef M2W_SD_CONFIG
         if(!loader_seen && !ota.trial && !ota.size && !ota.waiting)setup_idle(sta);
-#endif
         if(prev!=led){cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,led);prev=led;}
     }
 }

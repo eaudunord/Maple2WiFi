@@ -77,12 +77,14 @@ static void unsupported(const char *reason){
     stock();
 }
 #ifdef M2W_DIAGNOSTIC
+#ifdef M2W_EMBED_RESIDENTS
 typedef struct {
     unsigned ip_crc,size,crc,original,entry,code_crc,length;
     const uint8_t *code;
     const char *label;
 } Diagnostic;
 #include "diagnostic.h"
+#endif
 extern uint8_t transfer[],transfer_end[];
 extern uint32_t source,words,copy_dest;
 static void diagnostic_boot(uint8_t *image,unsigned total) __attribute__((noreturn));
@@ -104,8 +106,12 @@ static void resident_launch(uint8_t *image,unsigned total,unsigned status){
     if(count<0)unsupported("Resident directory failed verification.");
     if(!count)return;
     const unsigned keys[]={CONT_A,CONT_Y,CONT_X};
+#ifdef M2W_EMBED_RESIDENTS
     const int rgb=diagnostics[0].ip_crc==ip && diagnostics[0].crc==hash &&
                   diagnostics[0].size==bytes && diagnostics[0].original==rd(x+44);
+#else
+    const int rgb=0;
+#endif
     unsigned mask=CONT_B;
     menu("Verified resident / launch at your own risk");
     for(unsigned i=0;i<3;i++){
@@ -129,6 +135,7 @@ static void resident_launch(uint8_t *image,unsigned total,unsigned status){
     }
     diagnostic_boot(image,total);
 }
+#ifdef M2W_EMBED_RESIDENTS
 static void diagnostic_launch(uint8_t *image,unsigned total,unsigned status){
     uint8_t *x=image+IP_SIZE;
     for(unsigned i=0;i<COUNT(diagnostics);i++){
@@ -177,9 +184,9 @@ static void diagnostic_launch(uint8_t *image,unsigned total,unsigned status){
     }
 }
 #endif
-#ifdef M2W_MOUNTED
+#endif
 // openMenu has already switched slots, but this copy of KOS just started.
-// Wait for the same ready states as the standalone loader before CMD_INIT.
+// Wait for the drive to report a ready disc before CMD_INIT.
 static void mounted_disc(void){
     for(;;){
         char first[48],last[48],detail[48];
@@ -221,18 +228,9 @@ static void mounted_disc(void){
         }
     }
 }
-#endif
 int main(void){
     vid_set_mode(DM_640x480,PM_RGB565);
-#ifdef M2W_MOUNTED
     mounted_disc();
-#else
-    int state=0,type=0;
-    show("Select the stock game with the drive button.");
-    while(cdrom_get_status(&state,&type)!=ERR_OK || type!=CD_GDROM ||
-          (state!=CD_STATUS_PAUSED && state!=CD_STATUS_STANDBY) || cdrom_reinit()!=ERR_OK)
-        thd_sleep(250);
-#endif
     show("Updating whitelist and patches on port D...");
     unsigned status=refresh();
     const char *sources[]={"Pico unavailable","Server","Pico cache","Built-in"};
@@ -240,9 +238,6 @@ int main(void){
     snprintf(source_line,sizeof source_line,"%s / revision %u",sources[status],rd(catalog+8));
     show("Identifying game...");line(3,source_line);
     strcpy(title,"Unknown game");
-#ifndef M2W_MOUNTED
-    if(cdrom_read_sectors(disc,45150,16)!=ERR_OK)unsupported("Cannot read IP.BIN.");
-#endif
     snprintf(title,sizeof title,"%.16s",(char*)disc+64);
     int ce=0;
 #ifdef M2W_DIAGNOSTIC
@@ -276,7 +271,9 @@ int main(void){
     if(status && package_capable)package_launch(image,total);
     if(ce)unsupported(package_note[0]?package_note:"WinCE needs a matching OS package.");
     resident_launch(image,total,status);
+#ifdef M2W_EMBED_RESIDENTS
     if(!patch && memcmp(catalog+28,"RES1",4))diagnostic_launch(image,total,status);
+#endif
 #endif
     if(!patch){
         menu("Game not on this whitelist.");

@@ -1,7 +1,5 @@
-"""Run in a private build directory with stock BIN files, IP.BIN and a KOS toolchain."""
-import hashlib,struct,subprocess as sp,sys,zlib
-from pathlib import Path
-here=Path(__file__).resolve().parent
+"""Shared signature checks used by the game scanner and package builders."""
+import hashlib,struct,zlib
 base=0x8c010000
 crc=zlib.crc32
 def need(ok,why):
@@ -11,10 +9,6 @@ def one(items,label):
     need(len(hits)==1,f"{label}: expected one match, got {hits}")
     return hits[0]
 def word(b,i):return struct.unpack_from('<I',b,i)[0]
-def stock(name,digest):
-    b=Path(name).read_bytes()
-    need(hashlib.sha256(b).hexdigest()==digest,name)
-    return b
 def allof(b,seq):
     i=b.find(seq)
     while i>=0:
@@ -79,76 +73,3 @@ def dreamkey(dk):
     status=word(dk,one(ptr(dk,base+rings),"DreamKey TX")+0x28)
     need(status==word(dk,rings+12)+0x4096+4 and status<0x8d000000 and epilogue%4==0,"DreamKey status")
     return epilogue,rings,status
-
-def main():
-    app=stock("1ST_READ.BIN","6efd2be0aba141ab92b1281fd9a885c8ca0482208c725c4087ee68a16b22a3ba")
-    rows=[detect(stock(n,d)) for n,d in (
-        ("DAYNET.BIN","f604579e393aca1d5bf2da7bbf8a66d4a7f62cd0f667eca396796c633db5a67a"),
-        ("2_DP.BIN","f40fa04365488800de203528a1ac04a0b22f2de7dafa5351f5c838f5d0d70755"))]
-    for row,name in zip(rows,("DAYNET.BIN","2_DP.BIN")):
-        row.append(modem_workspace(Path(name).read_bytes()))
-    dk=Path("2_DP.BIN").read_bytes()
-    epilogue,rings,status=dreamkey(dk)
-    with open("profiles.h","w") as f:
-        print("#define DK_RETURN",hex(base+epilogue),file=f)
-        print("#define DK_RINGS",hex(base+rings),file=f)
-        print("#define DK_TX",hex(word(dk,rings)),file=f)
-        print("#define DK_RX",hex(word(dk,rings+12)),file=f)
-        print("#define DK_STATUS",hex(status),file=f)
-        print("static const struct Profile {U prefix,size,crc,stack,table,maple,timer,country,probe,jump,read,workspace;} profiles[]={",file=f)
-        for row in rows:print("{"+",".join(map(hex,row))+"},",file=f)
-        print("};",file=f)
-    sp.run(["sh-elf-gcc","-ml","-m4-single-only","-Os","-ffreestanding","-fno-builtin","-nostdlib","-I.","-Wl,-T,"+str(here/"runtime.ld"),here/"driver.c","-o","driver.elf"],check=True)
-    sp.run(["sh-elf-objcopy","-O","binary","driver.elf","driver.bin"],check=True)
-    symbols=sp.check_output(["sh-elf-nm","-n","driver.elf"]).decode()
-    Path("symbols").write_text(symbols)
-    sy={n:int(a,16) for a,k,n in (s.split() for s in symbols.splitlines() if s.strip())}
-    driver=Path('driver.bin').read_bytes()
-    ip=Path("IP.BIN").read_bytes()
-    need(crc(ip)==0x5a0b36cb and not any(ip[0x4400:0x5800]),"IP layout")
-    hand=one(allof(app,bytes.fromhex("262031d002602b4009000900")),"embedded loader")
-    edits={stack(app):0x8c00d800,jump(app):sy['_low_jump'],hand:0xd0012026,hand+4:0x0009402b,hand+8:sy['_arrive']}
-    for off in (0xc6a4,0x383a0):
-        need(word(app,off)==0x8c1bfe2e,'launcher reader')
-        edits[off]=sy['_after_read']
-    x=bytearray(app)
-    for o,v in edits.items():struct.pack_into("<I",x,o,v)
-    Path("main.ram").write_bytes(x)
-    with open("payload.h","w") as f:
-        print("#define GAME_SIZE",len(x),"\n#define STOCK_CRC",hex(crc(app)),"\n#define RESULT_CRC",hex(crc(x)),file=f)
-        print("static void install(unsigned char *game){",file=f)
-        for o,v in edits.items():print(f"*(uint32_t *)(game+{o})={hex(v)};",file=f)
-        print("}\nstatic const unsigned char code[]={",file=f)
-        for i in range(0,len(driver),24):print(",".join(map(str,driver[i:i+24]))+",",file=f)
-        print("};",file=f)
-    print("Resident",len(driver),hex(sy['_report']))
-    if len(sys.argv)>1:
-        import shutil
-        src=here.parent/"resident"
-        out=Path("kos-src")
-        out.mkdir(exist_ok=True)
-        for filename in ("handoff.s","CMakeLists.txt"):
-            shutil.copyfile(src/filename,out/filename)
-        shutil.copyfile("payload.h",out/"payload.h")
-        loader=(src/"loader.c").read_text()
-        loader=loader.replace("Alien Front Online US","Daytona USA").replace("MK-51171  V1.000","MK-51037  V1.004").replace("MK-51171 US v1.000","MK-51037 US v1.004").replace("stock AFO","Daytona").replace("Launching AFO","Daytona Runtime 01")
-        loader=loader.replace("if(memcmp(image+0x40", "if(checksum(image,IP_SIZE)!=0x5a0b36cb || memcmp(image+0x40")
-        # This release has a single verified stock extent. Reading it
-        # directly also lets the private emulator fixture boot this same
-        # loader without changing the original executable.
-        loader=loader.replace("IP_SIZE+GAME_SIZE+31u)&~31u","IP_SIZE+GAME_SIZE+2047u)&~2047u")
-        a=loader.index("    file_t fd=")
-        b=loader.index('    show("Checking stock',a)
-        loader=loader[:a]+"""    for(unsigned i=0;i<(GAME_SIZE+2047)/2048;){
-        unsigned n=(GAME_SIZE+2047)/2048-i;
-        if(n>32)n=32;
-        if(cdrom_read_sectors(game+i*2048,548018+150+i,n)!=ERR_OK)stop("Disc read failed.");
-        i+=n;
-    }
-"""+loader[b:]
-        loader=loader.replace("    source=(uintptr_t)image","    memcpy(image+0x4400,code,sizeof code);\n    source=(uintptr_t)image")
-        need("memcpy(image+0x4400" in loader and "0x5a0b36cb" in loader,"loader template")
-        (out/"loader.c").write_text(loader)
-        sp.run(["cmake","-G","Ninja","-S",out,"-B","kosbuild","-DCMAKE_TOOLCHAIN_FILE="+str(Path(sys.argv[1]).resolve())],check=True)
-        sp.run(["cmake","--build","kosbuild"],check=True)
-if __name__=="__main__":main()

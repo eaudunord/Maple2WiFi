@@ -2,7 +2,7 @@
 # Local-only integration. Neither real credentials nor the host network are used.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-root=$(realpath "${M2W_VPN_ROOT:?Set DC-PicoLink checkout}")
+root="$repo/firmware/vendor/dc-picolink"
 sdk=$(realpath "${PICO_SDK_PATH:?Set Pico SDK checkout}")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -45,14 +45,15 @@ $(cat client.key)
 $(cat ta.key)
 </tls-auth>
 EOF
-python3 "$repo/firmware/vpn_profiles.py" profiles vpn_profiles.h
+python3 "$repo/tests/vpn_profiles.py" profiles vpn_profiles.h
 lw=$sdk/lib/lwip
 src=$lw/src
-gcc -g -O1 -fno-strict-aliasing -Wl,--wrap=auth_check_passwd,--wrap=sifvjcomp,--wrap=vj_compress_tcp,--wrap=vj_uncompress_uncomp,--wrap=vj_uncompress_tcp -DMAPLE_DIRECT -DM2W_VPN -DM2W_SPLIT -DSYS_LIGHTWEIGHT_PROT=0 -I. -I"$repo/firmware" \
-    -I"$src/include" -I"$lw/contrib/ports/unix/port/include" -I"$root/esp32/main" -I"$root/firmware" \
+gcc -g -O1 -fno-strict-aliasing -Wl,--wrap=auth_check_passwd,--wrap=sifvjcomp,--wrap=vj_compress_tcp,--wrap=vj_uncompress_uncomp,--wrap=vj_uncompress_tcp -DM2W_BBA -DM2W_TIMING '-DTIMING_US=(sys_now()*1000u)' -DMAPLE_DIRECT -DM2W_VPN -DM2W_SPLIT -DSYS_LIGHTWEIGHT_PROT=0 -I. -I"$repo/firmware" \
+    -I"$src/include" -I"$lw/contrib/ports/unix/port/include" -I"$root" \
     -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' "$repo/tests/test_vpn.c" \
     "$src"/core/*.c "$src"/core/ipv4/*.c "$src"/netif/ethernet.c "$src"/netif/ppp/*.c \
-    "$root/esp32/main/ovpn.c" -Ltls/library -lmbedtls -lmbedx509 -lmbedcrypto -o test
+    "$root/ovpn.c" -Ltls/library -lmbedtls -lmbedx509 -lmbedcrypto -o test
+./test --no-profiles
 unshare -Urnpf --mount-proc bash -e <<'END'
 ip link set lo up
 openvpn --local 127.0.0.1 --port 19091 --dev tun --proto udp4 --disable-dco \

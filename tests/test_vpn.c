@@ -5,12 +5,7 @@ static int vpn_random(void *arg,uint8_t *out,size_t len){
     return getrandom(out,len,0)==(ssize_t)len?0:-1;
 }
 #define VPN_TEST
-#define main direct_test_main
-#include "test_direct.c"
-#undef main
-#ifdef M2W_SPLIT
-int to_game_ip=1;
-#endif
+#include "test_split.c"
 
 static int fd;
 static err_t loop_udp(struct netif *net,struct pbuf *p,const ip_addr_t *dst){
@@ -32,7 +27,15 @@ static void step(void){
     tick(1);
     usleep(5000);
 }
-int main(void){
+int main(int argc,char **argv){
+    if(argc==2 && !strcmp(argv[1],"--no-profiles")){
+        profile_count=0;
+        split_main(1,argv);
+        vpn_poll(&wifi,true);
+        assert(!vpn.busy && !vpn.client && !vpn.udp);
+        puts("VPN-capable firmware without profiles uses ordinary game networking");
+        return 0;
+    }
     lwip_init();afo_init();
     ip_addr_t ip,mask,gw;
     IP4_ADDR(&ip,198,51,100,11);IP4_ADDR(&mask,255,255,255,0);
@@ -40,6 +43,7 @@ int main(void){
     netif_add(&wifi,&ip,&mask,&gw,NULL,init_wifi,ip4_input);
     netif_set_default(&wifi);netif_set_up(&wifi);netif_set_link_up(&wifi);
 #ifdef M2W_SPLIT
+    to_game_ip=1;
     game_lan=&wifi;game_ready=true;
     game_lease=ip;game_mask=mask;game_router=gw;
     IP4_ADDR(&game_ip,198,51,100,98);

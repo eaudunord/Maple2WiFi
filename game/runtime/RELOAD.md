@@ -1,12 +1,10 @@
 # Reapplying edits when a game loads another executable
 
-Experimental work by ChatGPT 6.3 Astra. Keep the regular hardware catalog and any working per-game bundle available. This code runs in the existing MRL1 developer package path. The new resident is opt-in and has no automatic registration or firmware dependency beyond that path.
-
 ## Choosing a network path
 
 For new ports, prefer a game’s native broadband adapter path whenever it supports one. Check gameplay and each browser independently. Record the reason for using modem emulation when broadband is available, such as a required VPN route only implemented over PPP. A positive modem signature alone does not select the preferred route. This experimental builder currently detects modem interfaces only.
 
-PSO Ver. 2 requires separate review. Its bootstrap and gameplay use low RAM, so the usual 16 KiB resident is unsafe. Preserve any regional Ultimate map payload at IP offsets 0x150 through 0x1B9 inclusive and the corresponding gameplay tables. A US DreamKey match describes the browser only. The [PAL diagnostic](pso/README.md) uses a temporary handoff and installs the driver into the gameplay image.
+PSO Ver. 2 requires separate review. Its bootstrap and gameplay use low RAM, so the usual 16 KiB resident is unsafe. Preserve any regional Ultimate map payload at IP offsets 0x150 through 0x1B9 inclusive and the corresponding gameplay tables. A US DreamKey match describes the browser only. The [PAL package](pso/README.md) uses a temporary handoff and installs the driver into the gameplay image.
 
 ## Expansion slot requirement
 
@@ -72,60 +70,10 @@ Run `python tests/test_reload.py`. Set `M2W_TEST_GDI` to a local candidate for a
 
 The 16 report words record magic, attempts, active module index, path, source, bound, prefix CRC, full CRC, misses, successful bindings, transfer code, launcher CRC, launcher arms, Maple callbacks, Open calls and modem kind. Paths 1, 2 and 3 mean initial entry, GINSU and low launcher. Counts for callbacks and opens restart for each bound module.
 
-## Evidence and limits
-
-An earlier survey of 85 local GDI images found 20 with at least one candidate modem module. Sixteen passed the startup and build checks, covering 21 modem modules. This includes two Quake III images and several browser-only matches. All 16 passed linked write replay and host package transfer tests. The resident occupied 4,364 to 5,324 bytes including zero-initialized storage. These counts measure static coverage on this sample.
-
-Flycast tests injected the same resident bytes into RAM at IP bootstrap. They checked module identities, installed writes, resident code, unused low RAM and Maple callbacks. They bypassed the actual OpenMenu to Pico transfer. The table gives the source digest prefix used as the SD filename stem. These are historical tests on earlier builds.
-
-| Disc | Prefix | Bytes | Verified transitions or startup |
-| --- | --- | ---: | --- |
-| ChuChu Rocket US | A6EB61E0 | 5,292 | Two controller-driven Homepage and DreamKey L-menu return cycles. Five bindings, zero misses. |
-| Power Smash JP | 113EA59D | 4,844 | Game to Dream Passport and back. Three bindings, zero misses. |
-| Unreal Tournament US | 10BA0712 | 5,324 | Bootstrap to UTDC, PlanetWeb, bootstrap, UTDC and account browser. Six bindings, zero misses. PlanetWeb called Open. |
-| Daytona USA US | DF595930 | 5,228 | The standalone launcher probe passed with BBA emulation. The debugger invoked the menu check and DAYNET launcher separately. The earlier build also reached the browser. |
-| Quake III Arena v0.800 | E2972C01 | 4,620 | Bootstrap through INTRO to Q3_USA. |
-| Alien Front Online US | 54900696 | 4,396 | Standalone P0 helper. Seven writes and 709 callbacks. |
-| Bomberman Online | 15E2B234 | 4,812 | Primary startup only. |
-| Vanishing Point | 9DEF3099 | 4,364 | Primary startup only. |
-
-The UT modem results in both tables are historical. For Quake III and Alien Front Online use only the modem option. Add `--events` for the remaining five. For ChuChu also add `--dreamkey-return`. Match the original image before comparing counts.
-
-The debugger invoked selected stock launch routines for Power Smash, UT and Daytona. These tests do not establish that the controller menus reach every path. In a separate UT test a one-byte change in a staged executable caused one miss. A byte-for-byte comparison confirmed the hook left the altered image intact. Separate sparse-edit probes exercised Power Smash and UT reloads with one-byte data changes. The tests did not attempt a live dial or PPP session.
-
-## Slot regression results for the experimental MRL1 modem packages
-
-Nine host tests per disc passed on the eight source images above. Before the shared DTR and storage revision, each of the following checkpoints passed in Flycast Debug twice, with BBA emulation on and off. These runs injected the resident at bootstrap and verified RAM writes and Maple callbacks. Both settings use a virtual modem on the Maple path. The BBA test checks coexistence with a BBA in the expansion bay.
-
-| Game | Resident bytes | Checkpoint |
-| --- | ---: | --- |
-| Alien Front Online | 4,396 | Primary startup |
-| Bomberman Online | 4,972 | Primary startup. Both FM utility plans checked offline only |
-| ChuChu Rocket | 5,420 | Primary startup. Repeat browser return testing on hardware |
-| Daytona USA | 5,292 | Menu probe returned 1 and DAYNET bound after debugger launch |
-| Power Smash | 4,908 | Game, Dream Passport, game through stock launch functions invoked by debugger |
-| Quake III Arena | 4,620 | Intro to Q3_USA after skipping the intro |
-| Unreal Tournament | 5,388 | Bootstrap to UTDC |
-| Vanishing Point | 4,364 | Primary startup |
-
-These checks do not exercise all browser paths, an empty expansion bay, a LAN adapter, a live dial or an online match. The older catalog, native broadband and SCIF variants have separate builds and are outside this test set.
-
-## Hardware gate
-
-Keep an untouched menu and spare VMU available. Verify normal boot first, then one developer bundle at a time. Use the exact source in the private manifest. Complete two game to browser to game cycles through the controller menus. Dial, exchange data, hang up and redial in each supported component. Check device detection with an empty slot, modem, BBA and LAN adapter in separate cold starts. Check controller response, VMU reads and saves on the spare, and normal boot with the package declined. A callback count proves only that the game's list builder ran. Real cache behavior, slot independence, VMU timing and network success require console testing.
-
 ## Modem driver requirements
 
 The eight current US and JP networking bundles use 3,828 to 4,852 bytes of resident space. Every Katana modem module must validate the event handler through its slot 3 configuration fetch and identify exactly one supported physical modem data block. Plain, event and DreamKey profiles all watch event byte 3 mask 0x20. Ignore initial low, repeated low and RTS-only changes. Report a falling DTR edge once. Let outstanding Maple data drain, retry CLOSE with the same sequence and restart with a fresh session only after acknowledgment and DTR reassertion. Preserve the native callback contract. Only event profiles synthesize DCD. DreamKey also resets its native rings and preserves its parser hook.
 
-The reload builder verifies a 2,176-byte common prefix of the replaced physical driver tables. The RX and TX staging queues occupy 512 bytes each starting at offsets 0x100 and 0x300 in that block. These tables are live for the original physical driver. Never use this layout alongside that driver. The active higher-level rings remain owned by the game. Use the final linked address even during GINSU staging. Rebind both pointers on every executable change, and clear them on launcher-only modules. Keep DMA and indices separate. Older in-place DCP drivers already link their state within the displaced modem slot.
+The reload builder verifies a 2,176-byte common prefix of the replaced physical driver tables. The RX and TX staging queues occupy 512 bytes each starting at offsets 0x100 and 0x300 in that block. These tables are live for the original physical driver. Never use this layout alongside that driver. The active higher-level rings remain owned by the game. Use the final linked address even during GINSU staging. Rebind both pointers on every executable change, and clear them on launcher-only modules. Keep DMA and indices separate.
 
 Test with a stock GDI via M2W_TEST_GDI and tests/test_reload.py. Confirm disconnect and immediate redial independently in each browser and game. Check that the Pico reports MAPLE_CLOSE before the watchdog fires. A missing event still requires the firmware hangup fallbacks.
-
-## ChuChu Rocket US gameplay hangup
-
-Use the US V1.007 GDI with `--modem --events --dreamkey-return`. This is the original hardware-confirmed DTR case. The shared handler now applies to all verified Katana modem profiles. The gameplay driver stays open across calls. Its mdmAPI disconnect routine at `0x8c066334` selects command `0x81`, and the reuse path in `0x8c06634a` selects `0x82`. The stock getter at `0x8c072daa` exposes the line byte at `0x8c285508`. On event byte 3 mask `0x20`, only a falling edge of bit 0 requests a hangup. Opening starts at 3, disconnect ends at 0, and the next call restores 3. DreamKey retains its own handler.
-
-The timer reports 0x30 to clear carrier. The Maple list builder drains pending transmissions and retries the same CLOSE until acknowledged. The next assertion starts a new session even when it arrived before the acknowledgment. The DTE registration and timer survive. Monitor line_events, line_bits, line_edges, closing, state, session and op in the private debugger. The Pico sees the normal MAPLE_CLOSE.
-
-After installing a fresh Trial in disposable Flycast and reaching gameplay startup, run chuchu_trial.test_lines(trial, go, until). This uses the stock game open and disconnect functions, synthetic CONNECT and DMA replies, and a separate RTS-only test. Stop the process afterwards. It writes scratch memory and cannot resume normal play. On hardware, disconnect from network play, verify prompt PPP teardown, then reconnect twice without leaving gameplay. Compare with a browser round trip separately.

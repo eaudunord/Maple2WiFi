@@ -87,14 +87,10 @@ static void draw_status(const char *ip,const char *state,const char *detail,
     pending=true;
     memset(screen,0,sizeof(screen));
     label(0,1,"maple2wifi");
-#ifdef MAPLE_DIRECT
 #ifdef M2W_USB_ETH
-    label(0,89,wired?"ETH":"DIRECT");
+    label(0,89,wired?"ETH":"WI-FI");
 #else
-    label(0,89,"DIRECT");
-#endif
-#else
-    label(0,89,"BRIDGE");
+    label(0,89,"WI-FI");
 #endif
     for(unsigned i=86;i<128;i++)screen[0][i]^=0xff;
     if(ip)address_text(ip);

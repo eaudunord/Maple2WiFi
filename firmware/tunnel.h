@@ -1,4 +1,4 @@
-// Transparent dial routes use the same TCP flow control as the Pi bridge.
+// Transparent dial routes use the shared TCP stream flow control.
 // Once connected only Maple CLOSE, link loss or TCP EOF ends binary mode.
 #pragma once
 #include "lwip/dns.h"

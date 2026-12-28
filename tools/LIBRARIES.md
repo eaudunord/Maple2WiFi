@@ -1,12 +1,8 @@
 # Library patch strategies
 
-See [Flycast port trials](../game/runtime/PORTS.md) for Unreal Tournament, Power Smash and Sega Rally 2. The current scanner also inventories 2_ACC.BIN and GINXFER.BIN. The counts below refer to the original 2_DP.BIN survey.
-
-Experimental work by ChatGPT 6.3 Astra. These are offline results. No new releases have been added to the whitelist. The loader, Pico firmware and stock discs are unchanged.
-
 ## Reproduce the survey
 
-Use a trusted local GDI manifest from the [compatibility scanner](COMPATIBILITY.md) with a modules mapping for each disc. Use matching generated driver.h and catalog.h from a [shared loader build](../game/shared/CATALOG.md). Run from the repository root, substituting the build directory and local inputs.
+Use a trusted local GDI manifest from the [compatibility scanner](COMPATIBILITY.md) with a modules mapping for each disc. Use matching generated driver.h and catalog.h from a [shared loader build](../BUILD.md). Run from the repository root, substituting the build directory and local inputs.
 
 ```sh
 cc -O2 -Igame/shared -Ibuild/shared tools/layout_probe.c -o build/layout_probe

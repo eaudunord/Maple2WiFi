@@ -1,5 +1,6 @@
 """Verify the published bundles without any user profiles or game files."""
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -8,6 +9,14 @@ from setup_server import prepare, ROOT
 
 
 class PublicCheckpoint(unittest.TestCase):
+    def test_downloads(self):
+        folder = ROOT / "patches/packages"
+        table = (folder / "README.md").read_text(encoding="utf8")
+        rows = re.findall(r"/packages/([\w-]+[.]m2w)\) [|] `([0-9A-F]{8})[.]M2W`", table)
+        expected = [(p.name, p.read_bytes()[16:20].hex().upper()) for p in folder.glob("*.m2w")]
+        self.assertCountEqual(rows, expected)
+        self.assertTrue((ROOT / "firmware/Maple2WiFi.uf2").is_file())
+
     def test_private_server(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "server"

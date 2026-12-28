@@ -1,28 +1,6 @@
-# Phantasy Star Online Ver. 2 PAL hardware trial
+# Phantasy Star Online Ver. 2 PAL
 
-This local developer package targets **stock MK-5119350 V1.000**. Use the diagnostic OpenMenu loader, a paired developer package server and BBA-capable Direct firmware. Keep the Pico on port D. The driver uses PSO's Ethernet stack and the existing Maple list. It does not alter the disc, flash ISP settings, configure DNS redirects or replace the separate browser and network settings utility.
-
-## Hardware check
-
-1. Use a backed-up VMU for testing. Leave the physical BBA installed if desired and unplug its network cable to confirm the actual traffic goes through the Pico. Leave the Pico's network connection active.
-2. Start the unmodified PAL disc through Maple2WiFi. Check for package ID prefix `5A7CE62F` if a lookup fails. Select **PSO Ver.2 PAL - Maple BBA test** with A. B boots the original.
-3. Watch for a short green border as the virtual adapter installs. Enter Online Game with known working PSO server settings. Blue means the driver opened, cyan means the Pico acknowledged it, and red means the response timeout expired. An immediate acknowledgement can make blue too brief to see. Overscan can hide the border.
-4. Look for **MAPLE BBA** on the Pico. Check the local log for `BBA_OPEN` and either `BBA_OFFER` and `BBA_ACK` for DHCP or ARP and address selection for static IP. Verify login, lobby entry, disconnect and reconnect. Record the exact error and time if it stops. Keep serial numbers and access keys out of reports.
-5. For a second pass, power down fully before changing expansion hardware. The remaining hardware matrix includes a modem, BBA, LAN adapter and empty slot. A return from a separate executable may require a fresh launch.
-
-## Transmit queue trial
-
-The first PAL build reached the server on hardware. On four successive connections the console's first 204-byte TCP payload left 12,814 ms after opening the connection. The server greeting arrived in 101 to 122 ms. The time from opening to payload is consistent with 768 NTSC-rate frames. These are timings at the adapter. The log does not contain failed calls inside the game or TCP sequence numbers.
-
-On stock PAL, the transmit routine at 0x8c3cecec checks the outstanding count against four at 0x8c3ced16. The dispatcher at 0x8c3c8a82 and its caller at 0x8c3c8e26 propagate failure. The first virtual driver returned busy after a single frame. In Flycast the native dispatcher accepted a 54-byte frame then rejected a 258-byte frame submitted before the next Maple poll. These sizes model an ACK and the first payload without TCP options.
-
-The PAL BBA driver borrows the two default PPP rings only for virtual Ethernet. The original communications open routine selects two adjacent 3,200-byte buffers beginning at 0x8c4fb0e4 and 0x8c4fbd64. Its code and literals are checked before installation. The driver refuses to open or write when the modem open flag or any of the four override words is set. A change in ownership cancels further Maple retries. The SCIF and modem routes must retain exclusive ownership when selected.
-
-Four independent 1,600-byte slots each hold a two-byte prefix and a frame of up to 1,514 bytes. The driver masks interrupts during the copy because the caller reuses its staging buffer. A transfer can cross slot boundaries. Retries preserve the exact bytes and retire each slot only once the Pico acknowledges its final byte. Completion means acceptance by the Maple transport, not a TCP acknowledgement. Slot metadata and helper code fit the existing checked BBA overlay. Polling cadence and DMA size are unchanged.
-
-The offline Flycast fixture exercises simultaneous full frames, the fifth-frame busy result, slot reuse while later frames remain queued, byte order through wraparound, guard bytes and a simulated modem takeover. It drives native entry points under debugger control. Live server transitions and later gameplay still require a console test.
-
-For hardware comparison use the same server and settings. Switch ships twice and enter a lobby. Compare each new TCP port's opening TX with the first 204-byte TX using the Pico millisecond timestamps. Also check the initial login sequence, a busy lobby, disconnect and reconnect. A subsequent PAL hardware test found responsive ship and lobby navigation with the revised queue. The mechanism still needs a timed comparison. A remaining pause calls for timing and return-code tracing at the native transmit dispatcher.
+The package targets stock MK-5119350 V1.000 gameplay over broadband. It leaves the browser and network setup utility unchanged.
 
 ## Build and reproduce
 

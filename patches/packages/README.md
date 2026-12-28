@@ -1,24 +1,33 @@
-# OpenMenu patch bundles
+# Game patches
 
-These 16 experimental packages match specific disc images. A package label describes its intended function. Hardware coverage varies. See the [setup and test notes](../../CHECKPOINT.md). The filename in the SD column is derived from the first four bytes of the source SHA-256. The loader verifies all 32 bytes before applying any changes.
+Click a game to download its patch. Rename the file exactly as shown and put it in the **M2W** folder on the Pico2Maple microSD card. For example, ChuChu Rocket goes in `M2W/A6EB61E0.M2W`. If you use the [PC server](../../SERVER.md), keep the original filenames.
 
-| Download | Launch label | Format | Pico SD filename | Bytes |
-|---|---|---|---|---:|
-| [4x4Evolution](4x4Evolution.m2w) | 4x4 Evolution - WinCE modem 01 | MWP1 | `BB9F7DBE.M2W` | 3626 |
-| [AlienFrontOnline](AlienFrontOnline.m2w) | Alien Front Online US - experimental | MRL1 | `54900696.M2W` | 3452 |
-| [BombermanOnline](BombermanOnline.m2w) | Bomberman Online - experimental | MRL1 | `15E2B234.M2W` | 4044 |
-| [ChuChuRocket](ChuChuRocket.m2w) | ChuChu Rocket US - game + browser DTR | MRL1 | `A6EB61E0.M2W` | 4472 |
-| [DaytonaUSA](DaytonaUSA.m2w) | Daytona USA US - menu + DAYNET + browser | MRL1 | `DF595930.M2W` | 4348 |
-| [HundredSwords](HundredSwords.m2w) | Hundred Swords - WinCE modem 01 | MWP1 | `AC2997A9.M2W` | 3626 |
-| [NextTetris](NextTetris.m2w) | Next Tetris - WinCE modem 01 | MWP1 | `7564F810.M2W` | 3626 |
-| [PowerSmash](PowerSmash.m2w) | Power Smash JP - game + browser | MRL1 | `113EA59D.M2W` | 4004 |
-| [PSOv2PAL](PSOv2PAL.m2w) | PSO Ver.2 PAL - Maple BBA test | MRL1 | `5A7CE62F.M2W` | 3264 |
-| [QuakeIII](QuakeIII.m2w) | Quake III v0.800 - modem trial | MRL1 | `E2972C01.M2W` | 3716 |
-| [RuneJade](RuneJade.m2w) | Rune Jade - WinCE modem 01 | MWP1 | `6DC47937.M2W` | 3626 |
-| [SegaRally2JP](SegaRally2JP.m2w) | Sega Rally 2 JP - WinCE modem 01 | MWP1 | `37446068.M2W` | 3626 |
-| [StarLancer](StarLancer.m2w) | StarLancer - WinCE modem 01 | MWP1 | `759AEE7C.M2W` | 3626 |
-| [UnrealTournament](UnrealTournament.m2w) | Unreal Tournament US - Broadband + RGB | MRL1 | `10BA0712.M2W` | 3008 |
-| [VanishingPoint](VanishingPoint.m2w) | Vanishing Point - experimental | MRL1 | `9DEF3099.M2W` | 3444 |
-| [WormsWorldParty](WormsWorldParty.m2w) | Worms World Party - WinCE modem 01 | MWP1 | `C8438A5C.M2W` | 3626 |
+| Download | SD filename | In-game connection |
+|---|---|---|
+| [4x4 Evolution (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/4x4Evolution.m2w) | `BB9F7DBE.M2W` | Modem |
+| [Alien Front Online (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/AlienFrontOnline.m2w) | `54900696.M2W` | Modem |
+| [Bomberman Online](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/BombermanOnline.m2w) | `15E2B234.M2W` | Modem |
+| [ChuChu Rocket! (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/ChuChuRocket.m2w) | `A6EB61E0.M2W` | Modem |
+| [Daytona USA (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/DaytonaUSA.m2w) | `DF595930.M2W` | Modem |
+| [Hundred Swords (Japan)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/HundredSwords.m2w) | `AC2997A9.M2W` | Modem |
+| [The Next Tetris (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/NextTetris.m2w) | `7564F810.M2W` | Modem |
+| [Power Smash (Japan)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/PowerSmash.m2w) | `113EA59D.M2W` | Modem + [VPN](../../VPN.md) |
+| [Phantasy Star Online Ver. 2 (PAL)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/PSOv2PAL.m2w) | `5A7CE62F.M2W` | Broadband |
+| [Quake III Arena (US v0.800)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/QuakeIII.m2w) | `E2972C01.M2W` | Modem |
+| [Rune Jade (Japan)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/RuneJade.m2w) | `6DC47937.M2W` | Modem |
+| [Sega Rally 2 (Japan)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/SegaRally2JP.m2w) | `37446068.M2W` | Modem |
+| [StarLancer (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/StarLancer.m2w) | `759AEE7C.M2W` | Modem |
+| [Unreal Tournament (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/UnrealTournament.m2w) | `10BA0712.M2W` | Broadband |
+| [Vanishing Point](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/VanishingPoint.m2w) | `9DEF3099.M2W` | Modem |
+| [Worms World Party (US)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/WormsWorldParty.m2w) | `C8438A5C.M2W` | Modem |
 
-[SHA-256 checksums](SHA256SUMS) cover the downloads. They do not authenticate the publisher. Only run trusted code.
+## Compatibility
+
+These patches are experimental. A game appearing here means a patch is available. Online servers, browser support and different disc releases can vary.
+
+- ChuChu Rocket supports gameplay and browser use. If Daytona USA stops connecting after the browser closes, restart the game through openMenu.
+- Unreal Tournament includes RGB support. Phantasy Star Online Ver. 2 targets PAL gameplay only.
+- Sega Rally 2 has reached its server on original hardware. The other Windows CE games still need more console testing. StarLancer requires the **Packages 03 / WinCE** loader or newer.
+- A different region, translation or modified disc may need a separate patch. Use only files you trust.
+
+[Installation guide](../../README.md) · [File checksums](SHA256SUMS)

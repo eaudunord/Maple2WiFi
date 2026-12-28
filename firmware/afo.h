@@ -3,7 +3,7 @@
 #pragma once
 static ip_addr_t afo_server;
 // Snapshot of https://dreamcast.online/afo.txt. Keep the stock destination
-// in the game so the same disc still works with DreamPi's own redirect.
+// in the game and translate it only on the adapter.
 static const volatile struct {
     char tag[16];
     uint8_t ip[4];

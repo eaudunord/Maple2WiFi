@@ -1,6 +1,5 @@
 // Connection state and byte counts come from core 0, never from game data.
 #pragma once
-#ifdef MAPLE_DIRECT
 #include <stdio.h>
 // Count serial bytes at the Maple side of both rings, including PPP framing.
 // The panel samples only on core 0 and never waits for the bus handler.
@@ -22,7 +21,6 @@ static void panel_rates(uint32_t now,unsigned token,char text[22]){
     }
     if(token)snprintf(text,22,"TX%3u.%u RX%3u.%u KBPS",tx/10%1000,tx%10,rx/10%1000,rx%10);
 }
-#endif
 #ifdef M2W_SD_CONFIG
 static unsigned setup_seconds;
 #endif
@@ -37,12 +35,8 @@ static void panel_poll(uint32_t now,int status,unsigned id){
 #ifdef M2W_SPLIT
         char dc_address[22]="DC ";
 #endif
-#ifdef MAPLE_DIRECT
         char rates[22]={0};
         panel_rates(now,status==CYW43_LINK_UP && id==active && network_up?id:0,rates);
-#else
-        char destination[20]="PI ";
-#endif
 #ifdef M2W_USB_ETH
         if(wired){
             state=ax.failed || ax.removed?"USB DISCONNECTED":"ETHERNET LINK DOWN";
@@ -59,13 +53,12 @@ static void panel_poll(uint32_t now,int status,unsigned id){
 #ifdef M2W_USB_ETH
             if(wired)state="ETHERNET READY";
 #endif
-#ifdef MAPLE_DIRECT
             if(lan.mode==LAN_STATIC)state="STATIC IP READY";
             if(lan.mode==LAN_UPNP)state="DHCP - UPNP ENABLED";
 #ifdef M2W_VPN
             if(profile_count){
-            state=vpn.ready?"VPN READY":vpn.waiting?"VPN RETRY":vpn.resolving?"VPN DNS":"VPN CONNECTING";
-            detail=vpn.ready?vpn.display:"WAIT BEFORE DIALING";
+                state=vpn.ready?"VPN READY":vpn.waiting?"VPN RETRY":vpn.resolving?"VPN DNS":"VPN CONNECTING";
+                detail=vpn.ready?vpn.display:"WAIT BEFORE DIALING";
             }
             if(id && active==id && (!profile_count || vpn.ready || tunnel.state || network_up)){
 #else
@@ -100,22 +93,11 @@ static void panel_poll(uint32_t now,int status,unsigned id){
                     state="MAPLE CONNECTED";detail="WAITING FOR DIAL";
                 }
             }
-#else
-            if(id){
-                state=connected?"DREAMPI CONNECTED":(client?"CONNECTING TO PI":"RETRYING DREAMPI");
-                memcpy(destination+3,(const char *)config.ip,16);
-                destination[18]=0;
-                detail=destination;
-            }else if(bridge_lost){
-                state="DREAMPI LOST";detail="HANG UP AND REDIAL";
-            }
-#endif
         }else if(status==CYW43_LINK_NOIP){
             state="WI-FI CONNECTED";detail="WAITING FOR DHCP";
 #ifdef M2W_USB_ETH
             if(wired)state="ETHERNET CONNECTED";
 #endif
-#ifdef MAPLE_DIRECT
 #ifdef M2W_SPLIT
             if(game_collision){state="DHCP CONFLICT";detail="CHANGE PICO LEASE";}
 #else
@@ -123,7 +105,6 @@ static void panel_poll(uint32_t now,int status,unsigned id){
                 state=ip_conflict?"IP CONFLICT":"CHECKING STATIC IP";
                 detail=ip_conflict?"RETRY IN 30 SECONDS":"ARP PROBE";
             }
-#endif
 #endif
         }else if(status==CYW43_LINK_BADAUTH){
             state="WI-FI AUTH FAILED";detail="CHECK PASSWORD";
@@ -151,12 +132,10 @@ static void panel_poll(uint32_t now,int status,unsigned id){
 #endif
         bool count=id && id==active && ip;
         draw_status(ip,state,detail,count?up.tail-tx_base:0,count?down.head-rx_base:0);
-#ifdef MAPLE_DIRECT
         if(rates[0] && afo_active){
             memset(screen[6],0,128);
             label(6,1,rates);
         }
-#endif
         if(!count && panel_mac[0]){
             memset(screen[7],0,128);
             label(7,1,"MAC ");

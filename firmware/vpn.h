@@ -1,14 +1,14 @@
-// Private Direct variant. All VPN state belongs to the lwIP polling core.
+// All VPN state belongs to the lwIP polling core.
 #pragma once
 #include "lwip/dns.h"
 #include "ovpn.h"
 #include "ipfilter_model.h"
-#ifdef M2W_SD_CONFIG
+#ifndef VPN_TEST
 static unsigned profile_count;
 static int sd_parse_vpn(unsigned index,ovpn_conf_t *conf);
 #else
 #include "vpn_profiles.h"
-#define profile_count LWIP_ARRAYSIZE(vpn_profiles)
+static unsigned profile_count=LWIP_ARRAYSIZE(vpn_profiles);
 #endif
 #ifndef VPN_TEST
 #include "pico/rand.h"
@@ -71,6 +71,9 @@ static void vpn_receive_ip(void *ctx,const uint8_t *data,size_t n){
 // Keep public traffic on Direct. The NAT table remembers the original
 // lobby address for the return path when the new address is public.
 static bool vpn_outbound(struct pbuf *p){
+    // A missing profile selects ordinary forwarding. A configured tunnel
+    // that is still connecting must never leak its packets to the LAN.
+    if(!profile_count)return false;
     if(!vpn.ready)return true;
     uint8_t ip[1500];
     unsigned n=p->tot_len;
@@ -155,7 +158,7 @@ static void vpn_poll(struct netif *sta,bool online_now){
     if(!vpn.busy){
         if(vpn.waiting && (int32_t)(now-vpn.retry)<0)return;
         vpn.waiting=false;vpn.busy=true;vpn.started=now;
-#ifdef M2W_SD_CONFIG
+#ifndef VPN_TEST
         if(sd_parse_vpn(vpn.index,&vpn.config)){vpn_down(now,2);return;}
 #else
         if(ovpn_conf_parse(vpn_profiles[vpn.index],&vpn.config)){vpn_down(now,2);return;}

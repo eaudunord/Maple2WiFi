@@ -1,76 +1,53 @@
-# Building and testing
+# Developer guide
 
-For normal setup, [configure the included templates](README.md) and [apply the game patch](patches/README.md). The remaining instructions are for development. Run commands from the repository root in Bash on Linux or WSL.
+For normal use, follow the [installation guide](README.md). You can install [Maple2WiFi.uf2](firmware/Maple2WiFi.uf2) without compiling anything.
 
-## Optional Pico 2 W rebuild
+## Build the adapter firmware
 
-Install Git, Python 3, CMake, a native C/C++ compiler, Make, and an Arm bare-metal toolchain with newlib. The tested compiler was Arm GNU 14.2.1. Ensure `arm-none-eabi-gcc` is on PATH. A fresh example using the tested SDK revision is
+Use Linux or WSL with CMake, an Arm embedded GCC toolchain, Python 3.10 or newer, and [Pico SDK 2.3.1](https://github.com/raspberrypi/pico-sdk/tree/2.3.1) with its submodules. Set `PICO_SDK_PATH` to the SDK directory. The SDK may fetch picotool on the first build.
+
+From the repository root, run the following commands.
 
 ```sh
-git clone https://github.com/raspberrypi/pico-sdk.git ../pico-sdk
-export PICO_SDK_PATH="$(cd ../pico-sdk && pwd)"
-git -C "$PICO_SDK_PATH" checkout 079c6f39023649b154152db30f1d781e884879bc
-git -C "$PICO_SDK_PATH" submodule update --init lib/cyw43-driver lib/lwip lib/tinyusb
-bash firmware/build.sh bridge
-bash firmware/build.sh direct
+python3 -m pip install cryptography
+bash firmware/build.sh
 ```
 
-The first build may download picotool. Use `PICOTOOL_FETCH_FROM_GIT_PATH` for an optional shared SDK build cache. The two CMake build directories default to build/bridge and build/direct. Set BUILD_DIR to change the build root and JOBS to control parallelism. Both builds target pico2_w with the standard wireless module.
+The installer is `dist/Maple2WiFi.uf2`. The intermediate application in `build/` lacks the installer layout. Use the installer for USB or wireless updates. No Wi-Fi settings, pairing key, vendor firmware or VPN credentials are required to build it. The VPN client source and license are in [firmware/vendor/dc-picolink](firmware/vendor/dc-picolink).
 
-The build writes blank templates to `dist`. To use a local build, explicitly select its file. Without `--template`, setup always uses the bundled firmware and verifies its SHA-256.
+## Build the Dreamcast loader
+
+The [companion project](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md) includes a compiled loader and instructions for building Card Manager. To work on the loader itself, use a Dreamcast KallistiOS toolchain with the openMenu GD-ROM filesystem changes, SH-4 GCC and Python 3. Set `KOS_TOOLCHAIN` to your CMake toolchain file. Ensure the SH-4 tools are on PATH.
 
 ```sh
-python3 configure.py bridge --template dist/maple_net-template.uf2
-python3 configure.py direct --template dist/QuakeIII-Direct-template.uf2
+cmake -S game/shared -B build/shared -DCMAKE_TOOLCHAIN_FILE="$KOS_TOOLCHAIN"
+cmake --build build/shared
 ```
 
-The setup script modifies only the reserved configuration fields in the UF2 payload. An SSID is 1–32 encoded bytes and a WPA2 passphrase is 8–63 encoded bytes. **Flash the generated private UF2**, keeping a backup of the firmware it replaces. Templates contain no Wi-Fi configuration.
+Copy `build/shared/M2W.BIN` to Card Manager's `tools/openMenu` directory and regenerate the GDEMU menu. The default build gets game packages from the adapter. The optional `M2W_DIAGNOSTIC_DIR` setting embeds local test residents and requires separate builds of the relevant games. It is unnecessary for the downloadable packages.
 
-## Host tests
+Keep the loader metadata in `game/shared/catalog`, adapter frames in `firmware/catalog` and `whitelist.json` together. Adding a package for an existing loader feature does not require regenerating these files.
 
-Use Linux with Python 3 and GCC. The TCP and direct tests also need the SDK checkout above. Run with assertions enabled. Set `SANITIZE=1` for the TCP and direct shell tests to enable GCC AddressSanitizer and UndefinedBehaviorSanitizer on the host.
+## Game development
+
+- [How packages work](game/runtime/PACKAGES.md)
+- [Authoring patches](game/runtime/AUTHORING.md) and [handling executable reloads](game/runtime/RELOAD.md)
+- [Windows CE games](game/runtime/WINCE.md) and [Phantasy Star Online](game/runtime/pso/README.md)
+- [Compatibility scanner](tools/COMPATIBILITY.md) and [library detection](tools/LIBRARIES.md)
+- [Maple protocol](PROTOCOL.md) and [roadmap](ROADMAP.md)
+
+## Run tests
+
+Run these commands from the repository root with GCC installed. The server test needs UDP port 47980 available on loopback. Some tests use a local game image, survey data or the SH-4 compiler and skip when those inputs are absent.
 
 ```sh
-python3 tests/test_configure.py
+python3 -B -m unittest discover -s tests
 bash tests/test_display.sh
-python3 tests/test_protocol.py
-python3 tests/test_bridge.py
-bash tests/test_tcp.sh
 bash tests/test_direct.sh
+bash tests/test_ota.sh
+bash tests/test_vpn.sh
 ```
 
-- The display test simulates SSD1306 writes for both modes and checks page contents, idle traffic, timer wrap, both addresses and missing or disconnected panels. Raw page buffers are saved under `build/display`. Screen orientation and physical I²C timing require hardware testing.
-- The protocol test simulates DMA and connects the actual list builder to the firmware exchange code. It runs both game variants and covers both byte orders, exact retries, expiration, reused session IDs, sequence wrap and close under backpressure over 132,000 transactions. Use a Linux host supporting low-address non-PIE executables.
-- The bridge test temporarily listens on loopback TCP 20001. Stop any other listener on that port. It checks 131,096 bytes each way in each of three sessions.
-- The TCP script also tests static address conflicts, retries, reconnects and a simulated UPnP gateway with lease renewal, existing rules, conflicts and error responses. It never connects to your router. The TCP test runs the firmware bridge against a real lwIP loopback listener. It covers delayed startup, clock and ring wrap, remote close, simulated Wi-Fi loss and redial.
-- The direct test uses two lwIP PPPoS peers and a simulated network interface. It checks Hayes responses, address and DNS negotiation, 371 offline UDP round trips, simultaneous TCP to the lobby and a separate gameplay server, LAN destinations, port reuse, TCP table pressure, DNS routing and incoming UDP 7980, maximum payload, invalid checksums and lengths, browser bursts, expired replies, carrier loss and redial.
-- Optional `bash tests/test_direct.sh --live` sends an actual DNS query and protocol 43 master request through host sockets. It depends on external servers and may fail independently of the offline tests.
+The VPN test needs OpenSSL, OpenVPN 2.6 or later, iproute2, TUN and Linux user and network namespaces. It uses temporary profiles and an isolated local server. It runs the same executable with no profiles and with an active tunnel.
 
-## Evidence and remaining tests
-
-The current templates have passed host tests and still need a hardware retest. Keep a copy of your previous private UF2 for rollback. Both original modes reached an online Quake III game server in user hardware tests. The DreamPi test used the game browser. The direct implementation also returned 24 entries during a separate live host query. Server availability changes.
-
-For a new board or port, check controller input, browser refresh, joining, sustained play, idle time, hangup, repeated dials, link loss and recovery. Test VMU saves and other peripheral activity under load. Host tests cannot establish physical timing or frame-rate impact.
-
-## Optional private build
-
-See [PPP VPN diagnostic](VPN.md) for a separate build that requires operator permission and private profiles.
-
-See [paired OTA firmware](OTA.md) for the optional Pico 2 W partitioned USB installer and subsequent LAN updates.
-
-## Dual-Direct checkpoint build
-
-For [openMenu setup](CHECKPOINT.md) use the [included installer](firmware/templates/Dual-Direct.uf2). To rebuild, use Pico SDK 2.3.1 with submodules, an Arm embedded GCC toolchain, CMake, Python 3 with cryptography and picotool. The three generated headers under firmware/catalog freeze the Direct catalog ABI and frame data. They are also the inputs for setup_server.py. Keep them together with whitelist.json. No pairing key or vendor image is needed.
-
-```sh
-cmake -S firmware -B build/dual-direct -DCMAKE_BUILD_TYPE=Release \
-  -DMAPLE_DIRECT=ON -DM2W_BBA=ON -DM2W_TIMING=ON -DM2W_USB_ETH=ON \
-  -DM2W_SD_CONFIG=ON -DM2W_OTA=ON -DM2W_DUAL_BOOT=ON \
-  -DM2W_PATCH_DIR="$PWD/firmware/catalog"
-cmake --build build/dual-direct --parallel
-python3 dual_boot.py build/dual-direct/maple_net.uf2 build/Dual-Direct.uf2
-```
-
-Flash only the final installer through BOOTSEL. The optional vendor slot stays untouched. See [dual boot](DUAL-BOOT.md) before changing layouts. The [companion fork](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md) ships the matching menu executables. Rebuilding the diagnostic loader from scratch also requires generated game-specific inputs from your own images. The current default shared CMake target alone will not reproduce the distributed loader.
-
-For the offline Python and host DMA tests, run `python3 -B -m unittest discover -s tests` in Linux with GCC and UDP loopback port 47980 available. The loopback test starts its own listener.
+Before sharing a new game patch, check login, gameplay, disconnect, redial and browser return where applicable. Test with an empty expansion slot, a modem, a broadband adapter and a LAN adapter. Keep disc images, profiles, keys and logs out of Git.

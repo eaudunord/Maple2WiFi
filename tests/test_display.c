@@ -29,7 +29,6 @@ static char *ip4addr_ntoa_r(int *ip,char *buf,int n){
     return buf;
 }
 static unsigned active;
-#ifdef MAPLE_DIRECT
 enum { LAN_DHCP,LAN_STATIC,LAN_UPNP };
 static struct {int mode;} lan;
 static bool ip_conflict;
@@ -41,11 +40,6 @@ enum {PPP_PHASE_AUTHENTICATE=7,PPP_PHASE_NETWORK=9,PPP_PHASE_TERMINATE=11};
 static struct {unsigned phase;} test_peer,*peer;
 static struct {struct {unsigned bytes;} stream[2];} negotiation;
 #define MODE "direct"
-#else
-static bool bridge_lost,connected,client;
-static struct {char ip[16];} config={"192.168.100.100"};
-#define MODE "bridge"
-#endif
 #include "status.h"
 static const char *dir;
 static uint32_t now=0xfffe0000;
@@ -85,7 +79,6 @@ int main(int argc,char **argv){
     assert(!strcmp(panel_mac,"00:01:AB:CD:EF:FF"));
     active=1;
     down.head=150000;up.tail=9485;
-#ifdef MAPLE_DIRECT
     peer=&test_peer;
     sample(CYW43_LINK_UP,"wait");
     negotiation.stream[0].bytes=10;
@@ -103,21 +96,11 @@ int main(int argc,char **argv){
     assert(!memcmp(pixels,screen,sizeof(screen)));
     active++;
     afo_active=afo_replied=true;
-#else
-    client=true;
-    sample(CYW43_LINK_UP,"dial");
-    connected=true;
-#endif
     sample(CYW43_LINK_UP,"active");
     // Confirm exact visible text, including the target Pi address.
-#ifdef MAPLE_DIRECT
     draw_status("192.168.100.123","PPP UP    115200 BPS","AFO REPLY - UDP 7980",9485,150000);
     memset(screen[6],0,128);label(6,1,"TX  0.0 RX  0.0 KBPS");
-#else
-    draw_status("192.168.100.123","DREAMPI CONNECTED","PI 192.168.100.100",9485,150000);
-#endif
     assert(!memcmp(pixels,screen,sizeof(screen)));
-#ifdef MAPLE_DIRECT
     lan.mode=LAN_UPNP;
     sample(CYW43_LINK_UP,"upnp");
     draw_status("192.168.100.123","AFO REPLY 115200 BPS","PORT CONFLICT 7980",9485,150000);
@@ -130,7 +113,6 @@ int main(int argc,char **argv){
     label(7,1,"MAC ");
     label(7,25,panel_mac);
     assert(!memcmp(pixels,screen,sizeof(screen)));
-#endif
     up.tail=down.head=0xffffffff;
     sample(CYW43_LINK_UP,"large");
     device=0;

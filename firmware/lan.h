@@ -1,4 +1,4 @@
-// Direct mode only. Never claim the Dreamcast's PPP address in bridge mode.
+// LAN settings and address conflict detection.
 #pragma once
 #include "lwip/dhcp.h"
 #include "lwip/acd.h"

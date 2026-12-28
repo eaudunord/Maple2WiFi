@@ -68,7 +68,11 @@ static int maple_peer(void){
     }
     return 0;
 }
+#ifdef VPN_TEST
+int split_main(int argc,char **argv){
+#else
 int main(int argc,char **argv){
+#endif
     lwip_init();afo_init();
     ip_addr_t ip,mask,gw,remote,dcip,old;
     IP4_ADDR(&ip,192,168,0,45);IP4_ADDR(&mask,255,255,255,0);IP4_ADDR(&gw,192,168,0,1);
@@ -169,4 +173,5 @@ int main(int argc,char **argv){
     check_tcp_wire(dcip,afo_server,6543,8080);assert(afo_active);
     netif_set_link_down(&wifi);assert(!game_live());
     puts("Split ARP, DHCP collision, conflict, isolation, BBA, PPP, DNS, TCP and AFO passed");
+    return 0;
 }

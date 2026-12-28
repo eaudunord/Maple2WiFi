@@ -1,6 +1,6 @@
 # Maple transport
 
-The patched game submits a request at the end of its normal Maple DMA list. The adapter responds only to the custom command on port D. Core 1 handles the two-wire Maple link using PIO. Core 0 runs Wi-Fi and either the raw TCP bridge or a local lwIP PPPoS peer. The network loop and bus loop communicate through two 16 KiB rings.
+The patched game submits a request at the end of its normal Maple DMA list. The adapter responds only to the custom command on port D. Core 1 handles the two-wire Maple link using PIO. Core 0 handles the network and the emulated modem or broadband adapter. The network loop and bus loop communicate through two 16 KiB rings.
 
 ## Required expansion slot independence
 
@@ -49,26 +49,11 @@ The Direct firmware accepts ordinary LCP termination and treats Maple CLOSE as a
 
 Direct mode also recognizes +++ followed by ATH, ATH0, ATZ or ATZ0 and a carriage return at the start of the data stream or just after a PPP flag. The recognizer tracks split commands and skips packet interiors. Bare pluses do not disconnect. After one second of quiet following the escape the adapter can acknowledge it before the command. A redial queued after hangup waits for the old PPP control block to be released.
 
-A running Direct PPP call tests LCP Echo-Reply support starting 1.5 seconds after link-up. Three unanswered discovery requests disable this check for that call. Once a peer has replied, 15 seconds without console serial input triggers an echo. Three consecutive 10-second misses after Maple consumes the probes cause carrier loss and allow redial. A blocked receive queue pauses probing. Any console serial input resets the idle timeout. Empty Maple polls and inbound Internet packets do not. This check leaves the raw DreamPi bridge and Ethernet sessions alone.
+A running Direct PPP call tests LCP Echo-Reply support starting 1.5 seconds after link-up. Three unanswered discovery requests disable this check for that call. Once a peer has replied, 15 seconds without console serial input triggers an echo. Three consecutive 10-second misses after Maple consumes the probes cause carrier loss and allow redial. A blocked receive queue pauses probing. Any console serial input resets the idle timeout. Empty Maple polls and inbound Internet packets do not. This check leaves raw dial routes and Ethernet sessions alone.
 
 PPP_WATCH reports console idle time, echo support and outstanding work. Look for LCP_ECHO_OK, LCP_ECHO_UNPROVEN or LCP_ECHO_LOST in the debug log. Clients that continue answering PPP after leaving a game still require an explicit hangup or loss of Maple polling.
 
-Debug events distinguish MAPLE_CLOSE, MODEM_HANGUP, MAPLE_REOPEN and MAPLE_TIMEOUT. PPP_DOWN reports the network lifecycle separately. The DreamPi bridge continues forwarding the raw serial stream.
-
-## Quake III integration
-
-The US executable loads at 0x8C010000. Subtract the base to obtain a file offset.
-
-| Address | Purpose |
-| --- | --- |
-| 0x8C052794 and 0x8C052798 | Select the modem path |
-| 0x8C127740, 0x8C127744, 0x8C127748 | Redirect DTE Open, Close and SetEvent |
-| 0x8C128CB0 | Replace the automatic list finalizer called at 0x8C128C50 |
-| 0x8C14FD00–0x8C150C93 | Replacement driver and state within the previously used modem region |
-
-Open saves the two stock transfer callbacks and installs the timer pump through 0x8C1323E0. The timer respects callback byte counts and retains partial transfers in 512-byte queues. Close removes the timer, pumps once and requests asynchronous drain. A stopped polling loop or immediate reopen can lose final bytes. SetEvent reads the stock line configuration on mask 0x20. Dropping DTR requests a drained Maple CLOSE without unregistering the timer. A later assertion starts a fresh session after the CLOSE acknowledgment. RTS changes alone do not hang up.
-
-The stock code checks for idle DMA, takes its lock, builds the list, sets MDSTAR and starts DMA. The hook reads the context pointer at 0x8C53B168. The last descriptor and word count are at offsets 0xFCC and 0xFD8. The two list bases and active index are at 0x10A8, 0x10AC and 0x10B8. If there is enough room, the hook appends a port D descriptor and moves the end flag. Otherwise it leaves the existing list terminated. The reply buffer is 32-byte aligned and accessed uncached. No separate DMA transfer or interrupt chain is installed.
+Debug events distinguish MAPLE_CLOSE, MODEM_HANGUP, MAPLE_REOPEN and MAPLE_TIMEOUT. PPP_DOWN reports the network lifecycle separately.
 
 ## Limits and porting
 
@@ -76,7 +61,7 @@ At 60 successful polls per second the payload ceiling is 11,520 bytes per second
 
 The reserved memory still has references from stock modem code. Its reuse depends on the original physical modem paths remaining inactive. Recheck all addresses, ownership, callbacks, cache handling and list capacity for another game or revision. Another adapter implementation would also need to match the wire protocol, retry handling, pin mapping and response timing.
 
-## Experimental Direct extensions
+## Ethernet extensions
 
 Version 3 selects virtual Ethernet at OPEN and stays fixed through CLOSE. DATA carries a stream of big-endian 16-bit lengths followed by 14 to 1514 Ethernet bytes without FCS. Lengths and frames can span polls. Sequence, credit, duplicate suppression and the 192-byte limit still apply. A final incomplete record is discarded on close. The Pico serves DHCP and gateway ARP on this link only. The guest uses 10.77.0.2/24 with 10.77.0.1 as gateway and DNS proxy.
 
