@@ -1,0 +1,35 @@
+{
+  "format": "m2w-source-v1",
+  "generation": 1,
+  "id": "maple2wifi.test",
+  "name": "Maple2WiFi test",
+  "patches": [
+    {
+      "id": "outtrigger-us-bba",
+      "title": "Outtrigger",
+      "version": "1.0.0",
+      "disc_sha256": "304d6a188506e6ecd340dc2561828a81df3384f488de50f4ee5ef7b3023a769e",
+      "bytes": 2292,
+      "sha256": "f9c43c3a9d346aea42803edf68284d29dae4ccbd2524f1830ad8a94c99c23685",
+      "resident_hook": [
+        {
+          "start": "0x8c014000",
+          "end": "0x8c0147fc"
+        }
+      ],
+      "resident_hook_bytes": 2044,
+      "resident_bytes": 11136,
+      "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/patch-test-v1/patches/packages/Outtrigger.m2w",
+      "report": "reports/ed24b5da3e121c9fc2ebc1d473e3e55d1505ab897c59145ff5204e18d8af576f.md",
+      "details": "details/6ea937fb51a3d1aec2ed80fea7b16837646a735525672cea0f577e0bf5e45012.json",
+      "details_sha256": "6ea937fb51a3d1aec2ed80fea7b16837646a735525672cea0f577e0bf5e45012",
+      "release": 1,
+      "rollback": false,
+      "github": {
+        "repo": "eaudunord/Maple2WiFi",
+        "tag": "patch-test-v1",
+        "path": "patches/packages/Outtrigger.m2w"
+      }
+    }
+  ]
+}
