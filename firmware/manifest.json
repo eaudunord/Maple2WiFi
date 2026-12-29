@@ -1,18 +1,18 @@
 {
   "firmware": {
     "repo": "eaudunord/Maple2WiFi",
-    "generation": 1,
-    "release": 1,
-    "version": "85a456c",
+    "tag": "patch-test-v2",
+    "generation": 2,
+    "release": 2,
     "rollback": false,
-    "notes": "Pico 2 W dual-boot installer with updated broadband and DCNet support.",
-    "tag": "patch-test-v1",
+    "version": "2-test",
+    "notes": "Experimental Pico 2 W GitHub and paired update controls. Host tests only. See FEED-TEST.md on the test tag.",
     "format": "m2w-firmware-v1",
     "board": "pico2_w",
     "layout": "M2W-DUAL1-01",
-    "bytes": 1429504,
-    "sha256": "a653758f3169f6a03826cdc491e4bc57346672f7177054841de2ded0ff667c29",
-    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/patch-test-v1/firmware/Maple2WiFi.uf2"
+    "bytes": 1454080,
+    "sha256": "1fc6d44ff47b057a5108ffdd93007627d028b14df5798b984fde27dad0986fce",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/patch-test-v2/firmware/Maple2WiFi.uf2"
   },
-  "signature": "2431c8bdccaebc93d6b2561bed1af58ca332d6fc8b2da8127a04ae76b8912042efb3e7732887fdbdc9336fa11a6ea2e4180278b8ac4f331edf8f1135dbda970a"
+  "signature": "f38f6cfde4a6886b4b92829164cd1068bf798adbccf9cc4ea5f540fe2ed2f01b78d7410b958a30a569cb633345624bbe0899020b8292ab4e0f3ae35ec0236002"
 }
