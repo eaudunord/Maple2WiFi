@@ -137,10 +137,24 @@ int main(int argc,char **argv){
 #ifdef M2W_SD_CONFIG
     ota_poll(&sta,1);
     assert(!ota.waiting);
+#ifdef M2W_FEEDS
+    // Preview a real authenticated server offer before authorizing its digest.
+    local_probe=1;
+#else
     ota_allowed=1;
+#endif
 #endif
     for(;;){
         ota_poll(&sta,1);
+#ifdef M2W_FEEDS
+        if(local_probe==2){
+            assert(!ota.size && !ota.waiting && flash[ota.dest]==0x55);
+            ota_poll(&sta,1);
+            assert(!ota.size && !ota.waiting);
+            local_probe=3;ota.check_at=now;
+            continue;
+        }
+#endif
         if(!ota.waiting){
             assert(!ota.size && flash[ota.dest]==255);
             puts("ABORT");return 0;

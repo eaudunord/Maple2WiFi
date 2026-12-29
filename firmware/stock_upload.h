@@ -19,6 +19,9 @@ static void stock_clear(void){
 }
 static int stock_ready(void){
     boot_info_t info;
+#ifdef M2W_FEEDS
+    if(gh.job || local_probe)return 0;
+#endif
     return !setup_busy() && cache_victim_ready && !ota.trial && !ota.waiting &&
         !ota.size && ota_layout_ok(&info) &&
         !(info.tbyb_and_update_info & BOOT_TBYB_AND_UPDATE_FLAG_BUY_PENDING);

@@ -37,6 +37,7 @@ typedef struct {
     char host[16],pin[5],token[33],page[5120];
     uint8_t packet[600];
     sd_settings next;
+    unsigned github,priority,autoarm;
     unsigned capable,dual,installed,mode,action,failures,slot,ethernet,changed,radio;
 } web_state;
 static web_state *web;
@@ -66,7 +67,20 @@ static void web_snapshot(char *out,size_t cap,int login){
         WEB_OCTETS(c->mask),WEB_OCTETS(c->gw),web->slot,sd_paired(&c->secret),c->profiles,
         WEB_OCTETS(c->afo),c->debug,WEB_OCTETS(c->debug_ip),c->patch,WEB_OCTETS(c->patch_ip),
         c->presence.enabled,login?c->presence.name:"",login && c->presence.email_hash[0],
-        web->capable,c->ota,web->dual,web->installed);
+        web->capable,
+#ifdef M2W_FEEDS
+        feeds.automatic==2 && c->ota,
+#else
+        c->ota,
+#endif
+        web->dual,web->installed);
+#ifdef M2W_FEEDS
+    if(pos>0 && (size_t)pos<cap){
+        pos-=strlen("\"profiles\":[");
+        pos+=snprintf(out+pos,cap-pos,"\"github\":%u,\"priority\":%u,\"autoarm\":%u,\"profiles\":[",
+                      feeds.github,feeds.first,feeds.automatic==1);
+    }
+#endif
     for(unsigned i=0;i<4 && pos>0 && (size_t)pos<cap;i++){
         net_profile p={0};
         if(i==web->slot)profile_capture(&p,c);
@@ -82,6 +96,9 @@ static void web_snapshot(char *out,size_t cap,int login){
 static int web_digit(const char *s,int max){
     return s[0]>='0' && s[0]<='0'+max && !s[1];
 }
+#ifdef M2W_FEEDS
+static unsigned source_action(web_fields *,char *,size_t);
+#endif
 static unsigned web_submit(web_fields *f,char *out,size_t cap){
 #define REJECT(msg) do{snprintf(out,cap,"%s",msg);return 0;}while(0)
     if(!strcmp(f->action,"view")){web_snapshot(out,cap,0);return 0;}
@@ -95,6 +112,10 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
         web_snapshot(out,cap,1);return 0;
     }
     if(!web->token[0] || strcmp(f->token,web->token))REJECT("Sign in again.");
+#ifdef M2W_FEEDS
+    if(!strncmp(f->action,"src",3))return source_action(f,out,cap);
+    if(gh.job || local_probe==1 || local_probe==3)REJECT("Wait for the source operation to finish.");
+#endif
     if(!strcmp(f->action,"exit")){
         snprintf(out,cap,"Setup closed. No settings were saved.");
         return WEB_STOP;
@@ -148,6 +169,12 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
         REJECT("Enter the debug server IPv4 address.");
     if(!sd_addr(f->patchhost,next.patch_ip) || (next.patch && !sd_unicast(next.patch_ip)))
         REJECT("Enter the patch server IPv4 address.");
+#ifdef M2W_FEEDS
+    if(!web_digit(f->github,1) || !web_digit(f->priority,1) || !web_digit(f->autoarm,1))
+        REJECT("Choose patch sources.");
+    if(f->autoarm[0]=='1' && (next.ota || f->github[0]!='1'))REJECT("Choose one enabled automatic source.");
+    web->github=f->github[0]-'0';web->priority=f->priority[0]-'0';web->autoarm=f->autoarm[0]-'0';
+#endif
     if(next.ota && !next.patch)REJECT("Enable the patch server for OTA.");
     if(*f->pair){
         if(strlen(f->pair)!=64)REJECT("Pairing keys require 64 hexadecimal digits.");

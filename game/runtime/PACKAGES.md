@@ -2,6 +2,8 @@
 
 For installation see the [game list](../../patches/packages/README.md) or [local server guide](../../SERVER.md). This page describes the format for developers.
 
+To document your own packages and generate a static index, see [Community patch sources](../../PATCH-SOURCES.md). The draft manifest sits alongside existing packages and does not alter their binary format.
+
 ## Matching a disc
 
 The loader hashes the full 32 KiB IP.BIN followed by the boot executable. For a Katana game the executable is normally 1ST_READ.BIN. For [Windows CE](WINCE.md) it is the entire 0WINCEOS.BIN, including the load record. This identity does not cover every asset on the disc.

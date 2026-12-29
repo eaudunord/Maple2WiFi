@@ -23,6 +23,15 @@ async function run(cancel,damage,exit=false){
     const fetch=async(path,req)=>{
         if(path=='/'){
             const params=Object.fromEntries(new URLSearchParams(req.body));
+            if(params.action.startsWith('src')){
+                assert.equal(params.token,token);
+                const reply={srccheck:'GitHub generation 2. Running build 1. Firmware 2. Outtrigger 1.',
+                    srclocal:'Local firmware ready 123456789abc',srcpaired:'Starting paired update.',
+                    srcpatch:'GitHub generation 2. Firmware 2. Outtrigger 1 installed.',
+                    srcinstall:'Starting firmware',srcreset:'Resetting Pico settings.'};
+                assert(params.action in reply);
+                return {text:()=>reply[params.action]};
+            }
             if(params.action=='exit'){exited=params;return {text:()=> 'Setup closed. No settings were saved.'};}
             if(params.action=='save'){saved=params;return {text:()=> 'Checking settings.'};}
             const state={host:'192.0.2.42',interface:'Wi-Fi',slot:0,capable:1,installed:0,
@@ -49,6 +58,20 @@ async function run(cancel,damage,exit=false){
     fields.pin.value='0123';fields.login.onsubmit({preventDefault(){}});
     await new Promise(setImmediate);
     assert(!fields.editor.disabled && !fields.save.disabled);
+    fields.ota.checked=true;fields.ota.onchange();
+    assert.equal(fields.autoarm.checked,false);
+    fields.autoarm.checked=true;fields.autoarm.onchange();
+    assert.equal(fields.ota.checked,false);
+    fields.autoarm.checked=false;fields.autoarm.onchange();
+    assert.equal(fields.ota.checked,false);
+    await fields.check.onclick();
+    assert(!fields.install.disabled && !fields.patchbutton.disabled && fields.paired.disabled);
+    await fields.patchbutton.onclick();
+    assert.equal(fields.patchbutton.disabled,!cancel);
+    await fields.local.onclick();
+    assert(!fields.paired.disabled && fields.install.disabled && fields.patchbutton.disabled);
+    await fields.paired.onclick();
+    assert.equal(fields.paired.disabled,!cancel);
     fields.bba.value='1';fields.dns.value='192.0.2.3';fields.advanced.onclick();window.onhashchange();
     assert.equal(fields.gamespy.checked,true);fields.gamespy.checked=false;
     fields.debug.checked=true;fields.debughost.value='192.0.2.21';

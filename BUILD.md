@@ -51,6 +51,7 @@ Burn the CDI as a disc image. Boot it with the controller in A and the adapter i
 The [downloadable packages](patches/packages/README.md) and the trial builders have separate release histories. Six packaged drivers retain their previous compiled layouts with the diagnostic border writes disabled in place. These are Culdcept II, Quake III Arena, Unreal Tournament and the three PSO Ver. 2 regions. A fresh build can differ in size and hash. Use the symbols from the exact build under test.
 
 - [How packages work](game/runtime/PACKAGES.md)
+- [Community patch sources and offline manifest builder](PATCH-SOURCES.md)
 - [Authoring patches](game/runtime/AUTHORING.md) and [handling executable reloads](game/runtime/RELOAD.md)
 - [Windows CE games](game/runtime/WINCE.md) and [Phantasy Star Online](game/runtime/pso/README.md)
 - [Compatibility scanner](tools/COMPATIBILITY.md) and [library detection](tools/LIBRARIES.md)

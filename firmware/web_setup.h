@@ -18,6 +18,7 @@ static int setup_busy(void);
 #include "setup_ui.h"
 #include "service_upload.h"
 #include "service_copy.h"
+#include "feed_setup.h"
 static void web_dhcp(void *ctx,struct udp_pcb *pcb,struct pbuf *p,const ip_addr_t *src,u16_t port){
     unsigned n=p->tot_len;
     if(port==68 && n<=sizeof web->packet){
@@ -231,6 +232,11 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     uint32_t start=sys_now();
     while(!web_cancel() && web_active(web->action,sys_now()-start)){
         web_wait(2);
+        if(gh.job)feed_poll(mode==WEB_LAN && !web_cancel());
+        if(local_probe==1){
+            if(sys_now()-probe_start>5000)ota_stop("NO OFFER");
+            else ota_poll(n,1);
+        }
         if(mode!=WEB_AP && (!netif_is_link_up(n) ||
            memcmp(netif_ip4_addr(n),web->lease,4))){
             web->action=WEB_STOP;break;
@@ -257,6 +263,9 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     }
 #ifdef M2W_DUAL_BOOT
     stock_clear();
+    if(gh.job)feed_end("Setup closed");
+    if(local_probe==1)ota_stop("SETUP CLOSED");
+    if(web->action!=WEB_PAIR_APPLY)local_probe=0;
 #endif
     tcp_close(web->listen);
     for(int i=0;i<3;i++)if(web->clients[i].pcb)web_close(&web->clients[i],1);
@@ -354,6 +363,12 @@ static const char *web_persist(void){
     else if(!profile_write(key))err="FLASH SAVE ERROR";
 #ifdef M2W_DUAL_BOOT
     if(!err && !dual_configure(web->dual))err="BOOT SETTING ERROR";
+    if(!err){
+        feed_record next=feeds;
+        next.github=web->github;next.first=web->priority;
+        next.automatic=web->autoarm?1:web->next.ota?2:0;
+        if(!feed_save(next,NULL))err="SOURCE SAVE ERROR";
+    }
 #endif
     mbedtls_platform_zeroize(key,sizeof key);
     return err;

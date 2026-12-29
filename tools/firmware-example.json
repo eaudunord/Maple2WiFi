@@ -1,0 +1,9 @@
+{
+  "repo": "eaudunord/Maple2WiFi",
+  "commit": "85a456c28600e9b9d3942324db38bc9dcc5471b1",
+  "generation": 1,
+  "release": 1,
+  "version": "85a456c",
+  "rollback": false,
+  "notes": "Pico 2 W dual-boot installer with updated broadband and DCNet support."
+}

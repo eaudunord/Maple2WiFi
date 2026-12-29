@@ -142,6 +142,8 @@ static void __not_in_flash_func(bus_loop)(void){
 #define M2W_DCNET_REGIONS
 #include "direct.h"
 #ifdef M2W_UPDATE
+#define M2W_FEEDS
+static int github_first(void),feed_load(uint8_t *);
 #include "catalog_net.h"
 #include "redirect_update.h"
 #endif
@@ -156,6 +158,7 @@ static void __not_in_flash_func(bus_loop)(void){
 #ifdef M2W_OTA
 #include "ota.h"
 #include "redirect_https.h"
+#include "feed_https.h"
 #endif
 
 // Keep polling lwIP during association so timeouts, teardown and pending
@@ -222,7 +225,8 @@ int main(void){
     if(err){panel_message("CONFIG ERROR",err);for(;;)sleep_ms(1000);}
     memcpy(update_key,settings.secret.pairing,32);
     patch_enabled=settings.patch;
-    ota_allowed=settings.ota;
+    feed_restore();
+    ota_allowed=feeds.automatic==2 && settings.ota && settings.patch;
     if(patch_enabled)memcpy(&patch_host.addr,settings.patch_ip,4);
 #ifdef M2W_VPN
     profile_count=settings.profiles;
@@ -386,8 +390,18 @@ int main(void){
         update_poll(sta,wifi);
         rules_poll(sta,wifi);
 #ifdef M2W_OTA
-        ota_poll(sta,wifi);
-        if(fetch.running || (!loader_seen && !active))rule_https_poll(wifi);
+        if(local_probe==3 && !ota.waiting && sys_now()-probe_start>15000u)ota_stop("OFFER EXPIRED");
+        if(!gh.job)ota_poll(sta,wifi);
+        if(feeds.trial && !ota.trial && ota.enabled && cache_victim_ready && !ota_busy()){
+            feed_record r=feeds;
+            r.trial=0;feed_save(r,NULL);
+        }
+        if(!gh.job && !fetch.running && wifi && !loader_seen && !ota_busy() &&
+           !ota.trial && !ota.waiting && !ota.size && !dc.pcb && !dc.syncing &&
+           feeds.github && feeds.automatic==1 && ota.enabled && cache_victim_ready &&
+           (!gh.stamp || sys_now()-gh.stamp>=21600000u))feed_begin(FEED_CHECK,true);
+        if(gh.job)feed_poll(wifi);
+        else if(fetch.running || (!loader_seen && !active))rule_https_poll(wifi);
 #endif
 #endif
         MEASURE(S_AUX);
@@ -400,7 +414,7 @@ int main(void){
         panel_poll(time_us_32(),status,id);
         // Waiting for an idle OTA offer is routine. Only an accepted image
         // or trial boot should interrupt a front-button gesture.
-        if(!ota.trial && !ota.size && !setup_busy())setup_idle(sta);
+        if(!ota.trial && !ota.size && gh.job!=FEED_FW && !setup_busy())setup_idle(sta);
         else if(held.down || held.prompt || held.first){
             held=(setup_hold){0};setup_seconds=dcnet_prompt=0;
             setup_switch_armed=false;

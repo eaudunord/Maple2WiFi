@@ -115,7 +115,12 @@ static void update_poll(struct netif *sta,int wifi){
         memcpy(updater.query,updater.package?"GET3":"GET2",4);memcpy(updater.query+4,&nonce,8);
     }
     if(updater.package){
-        if(updater.index==BUNDLE_PAGES || updater.missing || !patch_enabled || !wifi || ip_addr_isany(&patch_host)
+#ifdef M2W_FEEDS
+        int prefer_github=github_first();
+#else
+        int prefer_github=0;
+#endif
+        if(prefer_github || updater.index==BUNDLE_PAGES || updater.missing || !patch_enabled || !wifi || ip_addr_isany(&patch_host)
            || now-updater.started>3000){
             uint8_t *buf=banks[current^1];
             const char *source="server";
@@ -127,10 +132,14 @@ static void update_poll(struct netif *sta,int wifi){
                     int saved=package_store(buf,updater.query+4,updater.tag);
                     dbg_event(saved?"PACKAGE_SAVED":"PACKAGE_RAM",IP_ADDR_ANY,0,little(buf+8),0,0,0);
                 }
+#ifdef M2W_FEEDS
+            }else if(feed_load(buf)){
+                source="github";valid=1;
+#endif
             }else if(card_present && sd_package(package_id,buf) && package_shape(buf,little(buf+8))){
                 source="sd";
                 valid=1;
-            }else if(!updater.missing && repository_paired && updater.index<BUNDLE_PAGES){
+            }else if(patch_enabled && !updater.missing && repository_paired && updater.index<BUNDLE_PAGES){
                 source="flash";
                 valid=package_find(buf)>=0;
                 if(valid)dbg_event("PACKAGE_CACHE",IP_ADDR_ANY,0,little(buf+8),0,0,0);
