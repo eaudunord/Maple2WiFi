@@ -126,6 +126,18 @@ class Reload(unittest.TestCase):
     def test_local_candidates(self):
         d=r.Disc(Path(os.environ["M2W_TEST_GDI"]))
         m=r.plan(d,{},True,True)
+        if m["source"].startswith("4998d5e3"):
+            self.assertEqual(m["loaders"],[0x0c2470a3])
+            web=d.get("2_DP.BIN")
+            self.assertEqual(r.browser_exit_site(web),0x57a4c)
+            plan=r.plan(d,{},True,True,True)
+            self.assertEqual([(row["name"],s["offset"]) for row in plan["rows"]
+                              for s in row["sites"] if s["value"]=="exit_vector"],
+                             [("2_DP.BIN",0x57a4c)])
+            changed=bytearray(web)
+            changed[0x579ee]^=1
+            with self.assertRaises((ValueError,IndexError,struct.error)):
+                r.browser_exit_site(bytes(changed))
         for name,(_,size) in d.files.items():
             if size!=14856:
                 continue
@@ -168,6 +180,28 @@ class Reload(unittest.TestCase):
                 self.assertEqual(cable, [dict(offset=0xb8, before="03881189",
                                               value=0x8b11c802, edit=False)])
                 self.assertFalse(any("UT RGB" in row["kinds"] for row in rows[1:]))
+        rows={row["name"]:row for row in m["rows"]}
+        def edits(name):
+            return {site["offset"]:site["value"] for site in rows[name]["sites"]}
+        key=m["source"][:8]
+        if key=="e90c370b":
+            self.assertEqual(edits("WSB2K2.BIN")[0xb5fa0],"wsb_menu")
+            self.assertEqual(edits("WSB2K2.BIN")[0xb1e40],"wsb_keyboard")
+        if key=="169f6920":
+            self.assertEqual(edits(d.boot)[0x1368e0],"after_read")
+            self.assertNotIn(0x1368ec,edits(d.boot))
+        if key in ("27db3c77","4c690ff4","ae4bf7a7"):
+            self.assertEqual(edits("2_DP.BIN")[0x52428],"after_read")
+            self.assertNotIn(0x52424,edits("2_DP.BIN"))
+        if key=="27db3c77":
+            self.assertEqual(rows[d.boot]["reader"],0x8c023b6e)
+        if key=="2bd3b7a1":
+            self.assertEqual(edits("2_DP.BIN")[0x4208],"after_copy")
+            self.assertNotIn(0x4204,edits("2_DP.BIN"))
+            altered=bytearray(d.get("2_DP.BIN"))
+            altered[0x59aec]^=1
+            with self.assertRaisesRegex(ValueError,"Planetweb copy"):
+                r.launcher_sites(altered,False,True)
         if m["source"].startswith("df595930565f664e"):
             browser=next(row for row in m["rows"] if row["name"]=="2_DP.BIN")
             web=d.get(browser["name"])
@@ -205,6 +239,20 @@ class Reload(unittest.TestCase):
             for s in row["sites"]:
                 i=s["offset"]
                 self.assertEqual(b[i:i+4].hex(),s["before"])
+            network = row["network"]
+            targets = {s["value"] for s in row["sites"]}
+            if network["kind"] in ("bo_lan", "q3_lan"):
+                self.assertTrue({"lan_open", "lan_send", "lan_buffer", "lan_close",
+                                 "lan_complete", "quake_final"} <= targets)
+                self.assertFalse({"opened","dte_close","dte_event"} & targets)
+                if network["kind"] == "bo_lan":
+                    self.assertEqual(sum(s["value"] == "bomber_adapter" for s in row["sites"]), 3)
+                continue
+            if "NET_DLL" in network.get("components", ()):
+                self.assertIn("net_return", targets)
+                self.assertIn("final", targets)
+                self.assertEqual(network["workspace"],r.rt.modem_workspace(d.get("NET_DLL.BIN"),0x8ce00000))
+                continue
             # The queue backing belongs to the displaced modem library,
             # never the active PPP buffers or the temporary GINSU copy.
             base = r.link_base(b)

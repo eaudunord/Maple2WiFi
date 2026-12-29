@@ -37,11 +37,78 @@ static void bba_query(ip_addr_t src,ip_addr_t dst){
     eth_set(h+20,12345);eth_set(h+22,53);eth_set(h+24,10);
     size=0;eth_input(44);
 }
+static void packet_fixes(ip_addr_t peer,bool tcp){
+    unsigned len=tcp?51:49,port=tcp?5011:12079,proto=tcp?6:17;
+    struct pbuf *p=pbuf_alloc(PBUF_IP,len,PBUF_RAM);
+    uint8_t *seg=p->payload;
+    memset(seg,0,len);eth_set(seg,port);eth_set(seg+2,port);
+    if(tcp){
+        seg[12]=0x50;seg[13]=0x18;seg[20]=1;
+    }else{
+        eth_set(seg+4,len);seg[8]=0x20;seg[11]=0x25;seg[12]=4;
+        IP4_ADDR(&daytona_wan,198,51,100,40);
+        memcpy(seg+40,&daytona_wan.addr,4);
+    }
+    uint16_t sum=inet_chksum_pseudo(p,proto,len,&peer,&game_ip);
+    memcpy(seg+(tcp?16:6),&sum,2);
+    struct netif sim={0};sim.output=capture;sim.mtu=1500;
+    assert(ip4_output_if_src(p,&peer,&game_ip,64,0,proto,&sim)==ERR_OK);
+    pbuf_free(p);p=pbuf_alloc(PBUF_RAW,size,PBUF_RAM);
+    assert(!pbuf_take(p,wire,size));size=0;ip4_input(p,&wifi);
+    uint8_t *rx=eth_reply+36;
+    assert(!memcmp(rx+(tcp?21:13),&peer,4));
+    if(!tcp)assert(!memcmp(rx+40,&console,4));
+    p=pbuf_alloc(PBUF_RAW,len,PBUF_RAM);
+    assert(!pbuf_take(p,rx,len) && !inet_chksum_pseudo(p,proto,len,&peer,&console));
+    pbuf_free(p);down.tail=down.head;
+}
 static void bba_arp(ip_addr_t src){
     memset(eth_buf,0,42);memcpy(eth_buf+6,eth_dc,6);
     memcpy(eth_buf+12,"\x08\x06\x00\x01\x08\x00\x06\x04\x00\x01",10);
     memcpy(eth_buf+22,eth_dc,6);memcpy(eth_buf+28,&src,4);memcpy(eth_buf+38,&game_router,4);
     eth_input(42);
+}
+// Verify the single-allocation path against the regular lwIP input path.
+static void bba_compare(ip_addr_t src,ip_addr_t dst){
+    const unsigned lengths[]={0,1,31,255,467,468,469,1420};
+    for(unsigned proto=6;proto<=17;proto+=11)
+    for(unsigned ihl=20;ihl<=60;ihl+=20)
+    for(unsigned i=0;i<sizeof lengths/sizeof *lengths;i++){
+        unsigned hdr=proto==6?20:8,len=hdr+lengths[i],n=ihl+len;
+        memset(eth_buf,0,sizeof eth_buf);memcpy(eth_buf+6,eth_dc,6);
+        eth_set(eth_buf+12,0x800);
+        uint8_t *h=eth_buf+14,*seg=h+ihl;
+        h[0]=0x40+ihl/4;h[8]=64;h[9]=proto;eth_set(h+2,n);
+        memcpy(h+12,&src,4);memcpy(h+16,&dst,4);
+        uint16_t check=inet_chksum(h,ihl);memcpy(h+10,&check,2);
+        eth_set(seg,27001);eth_set(seg+2,27002);
+        if(proto==6){seg[12]=0x50;seg[13]=i%2?0x0a:0x10;}else eth_set(seg+4,len);
+        for(unsigned j=hdr;j<len;j++)seg[j]=(uint8_t)(j*7+i);
+        struct pbuf *payload=pbuf_alloc(PBUF_RAW,len,PBUF_RAM);
+        assert(payload && !pbuf_take(payload,seg,len));
+        check=inet_chksum_pseudo(payload,proto,len,&src,&dst);
+        pbuf_free(payload);
+        if(!check && proto==17)check=0xffff;
+        memcpy(seg+(proto==6?16:6),&check,2);
+        struct pbuf *packet=pbuf_alloc(PBUF_RAW,n,PBUF_RAM);
+        assert(packet && !pbuf_take(packet,h,n));
+        size=0;assert(maple_input(packet,&serial_net) && size==20+len);
+        uint8_t expected[1500];memcpy(expected,wire,size);
+        // IP ID and its checksum advance independently on each send.
+        size=0;eth_input(n+14);
+        assert(size==20+len && !inet_chksum(wire,20));
+        if(proto==6){
+            assert(wire[33]==(i%2?0x02:0x10));
+            payload=pbuf_alloc(PBUF_RAW,len,PBUF_RAM);
+            assert(payload && !pbuf_take(payload,wire+20,len));
+            assert(!inet_chksum_pseudo(payload,6,len,&game_ip,&dst));
+            pbuf_free(payload);
+        }
+        assert(!memcmp(wire,expected,4) && !memcmp(wire+6,expected+6,4) &&
+               !memcmp(wire+12,expected+12,size-12));
+        seg[0]^=1;size=0;eth_input(n+14);assert(!size);
+    }
+    puts("BBA single buffer TCP/UDP, IP options, lengths and corrupt checksum passed");
 }
 // Optional offline emulator peer. One hex Maple request per line. The
 // controller supplies the bus and clock, with no physical network access.
@@ -136,6 +203,14 @@ int main(int argc,char **argv){
     assert(!memcmp(eth_reply+8,eth_gw,6));
     bba_query(manual,gw);assert(!size && !bba_held); // DHCP pinned
     bba_query(dcip,gw);assert(size==30 && !memcmp(wire+16,&gw,4));
+    bba_compare(dcip,remote);
+    packet_fixes(remote,false);packet_fixes(remote,true);
+    assert(fixes.daytona && fixes.self && fixes.k2);
+    uint8_t msg[53]={0};eth_set(msg,12079);eth_set(msg+2,12079);eth_set(msg+4,53);
+    compat_in(msg,53,20,17,remote.addr,dcip.addr);assert(!msg[13]);
+    memcpy(msg+8," +B!",4);compat_in(msg,53,20,17,remote.addr,dcip.addr);
+    assert(!memcmp(msg+45,&remote,4));
+    puts("Daytona roster, join, 2K2 challenge and transport checksums passed");
     bba_reset();eth_start();
     bba_arp(ip);bba_arp(gw);bba_arp(other);
     assert(!bba_selected && game_live() && !bba_override.addr);
@@ -171,6 +246,52 @@ int main(int argc,char **argv){
     check_tcp_wire(dcip,remote,12345,80);
     assert(dc_tcp(1,old,6543,8080,TCP_SYN,123,0)==6543);
     check_tcp_wire(dcip,afo_server,6543,8080);assert(afo_active);
+    ip_addr_t legacy;
+    IP4_ADDR(&legacy,172,17,1,14);packet(1,9500,43,0,NULL,&legacy);
+    IP4_ADDR(&legacy,172,17,1,1);packet(1,9500,44,0,NULL,&legacy);
+    IP4_ADDR(&legacy,172,16,0,21);packet(1,9500,45,0,NULL,&legacy);
+    puts("Three UDP redirects sharing one replacement and port passed");
+    IP4_ADDR(&legacy,203,179,41,98);
+    assert(dc_tcp(1,legacy,4567,9500,TCP_SYN|TCP_PSH,123,0)==4567);
+    assert(fixes.synpsh && fixes.corrected && wire[33]==TCP_SYN);
+    check_tcp_wire(dcip,afo_server,4567,9500);
+    unsigned hits=fixes.corrected;
+    gamespy_enabled=false;
+    assert(dc_tcp(1,legacy,4567,9500,TCP_SYN|TCP_PSH,123,0)==4567);
+    assert(fixes.corrected==hits && wire[33]==(TCP_SYN|TCP_PSH));
+    gamespy_enabled=true;
+    for(unsigned f=0;f<256;f++){
+        uint8_t tcp[39]={0},expected[39];
+        tcp[12]=0x80;tcp[13]=f;
+        memset(tcp+20,0x5e,19);
+        memcpy(expected,tcp,sizeof tcp);
+        if(f==10)expected[13]=2;
+        assert(gamespy_syn(tcp,sizeof tcp)==(f==10));
+        assert(!memcmp(tcp,expected,sizeof tcp));
+        tcp[12]=0x81;tcp[13]=f;
+        assert(!gamespy_syn(tcp,sizeof tcp));
+    }
+    puts("GameSpy exact flags, options, payload, disabled mode and PPP/BBA checksums passed");
+    check_tcp_wire(dcip,afo_server,4567,9500);
+    IP4_ADDR(&legacy,45,79,32,243);
+    assert(!dc_tcp(1,legacy,4568,8888,TCP_SYN,123,0) && fixes.blocked);
+    // A DHCP Discover that would elicit a local offer must sit untouched
+    // while the DCNet TAP socket is connecting, even on a configured LAN.
+    dcnet_enabled=true;desired=active=ethernet_token=99;eth_start();
+    up.tail=up.head;down.tail=down.head;
+    uint8_t discover[44+sizeof req]={0},*h=discover+16;
+    eth_set(discover,sizeof discover-2);memset(discover+2,255,6);
+    memcpy(discover+8,eth_dc,6);eth_set(discover+14,0x800);
+    h[0]=0x45;h[8]=64;h[9]=17;memset(h+16,255,4);
+    eth_set(h+2,28+sizeof req);eth_set(h+20,68);eth_set(h+22,67);
+    eth_set(h+24,8+sizeof req);memcpy(h+28,req,sizeof req);
+    uint16_t check=inet_chksum(h,20);memcpy(h+10,&check,2);
+    tunnel.state=T_LOOKUP;tunnel.start=ms*1000;
+    put(&up,discover,sizeof discover);direct_poll(99,ms*1000);
+    assert(!network_up && !bba_dhcp && !used(&down) && used(&up)==sizeof discover);
+    tunnel_stop();dcnet_enabled=false;eth_start();direct_poll(99,ms*1000);
+    assert(network_up && bba_dhcp && used(&down) && !used(&up));
+    puts("Split DHCP bypassed on DCNet and answered locally on Direct");
     netif_set_link_down(&wifi);assert(!game_live());
     puts("Split ARP, DHCP collision, conflict, isolation, BBA, PPP, DNS, TCP and AFO passed");
     return 0;

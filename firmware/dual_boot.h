@@ -66,7 +66,7 @@ static int dual_configure(int enable){
     return dual_save(i==0?1:0,next);
 #else
     boot_info_t info;
-    if(!ota_layout_ok(&info) || ota.trial || loader_seen)return 0;
+    if(!ota_layout_ok(&info) || ota.trial || setup_busy())return 0;
     unsigned off=DUAL_PREF+(i==0?4096:0);
     uint8_t page[256];memset(page,255,sizeof page);memcpy(page,&next,sizeof next);
     return cache_write(off,NULL,4096) && cache_write(off,page,sizeof page) &&

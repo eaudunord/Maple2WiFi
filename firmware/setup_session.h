@@ -1,4 +1,14 @@
 #pragma once
+// A fresh Maple request preempts setup, even during DHCP or an AP session.
+// Keep loader_seen for the independent flash and update protections.
+static int setup_busy(void){
+    unsigned token=desired;
+    if(updater.running || update_state==REQUESTED || package_state==PKG_REQUEST)return 1;
+    // Empty polls for the same hung-up modem do not start a new call.
+    // A changed token or even one new byte immediately preempts setup.
+    if(active && active==token && modem_idle)return used(&up)!=0;
+    return active || token || (web_open && ota_maple_us!=setup_stamp);
+}
 // Shared setup state transitions, with hardware operations supplied by web_setup.h.
 static unsigned web_session(struct netif *normal,int mode){
     struct netif *sta=&cyw43_state.netif[CYW43_ITF_STA];
@@ -71,16 +81,17 @@ static unsigned web_session(struct netif *normal,int mode){
     return action;
 }
 static void setup_run(struct netif *normal,int mode){
-    if(!panel_addr || loader_seen)return;
+    if(!panel_addr || setup_busy())return;
+    setup_stamp=ota_maple_us;web_open=1;dismissed=0;
     const lan_settings original=lan;
-    while(!loader_seen){
+    while(!setup_busy()){
         recovery=0;
         web=calloc(1,sizeof *web);
-        if(!web)return;
+        if(!web)break;
         unsigned action=web_session(normal,mode);
         if(!web_cancel() && (action==WEB_SAVE || action==WEB_SERVICES)){
             panel_message("SAVING CONFIG","DO NOT POWER OFF");
-            if(!loader_seen){
+            if(!setup_busy()){
                 const char *err=action==WEB_SERVICES?upload_commit():web_persist();
                 panel_message(err?err:"SETTINGS SAVED","RESTARTING");
                 watchdog_reboot(0,0,2000);
@@ -111,17 +122,23 @@ static void setup_run(struct netif *normal,int mode){
         format_mac(normal->hwaddr);
         upload_reset();
         mbedtls_platform_zeroize(web,sizeof *web);free(web);web=NULL;
-        if(loader_seen || (!recovery && action!=WEB_FORCE_AP))break;
+        if(setup_busy() || (!recovery && action!=WEB_FORCE_AP))break;
         mode=recovery?WEB_RECOVER:WEB_AP;
     }
-    panel_message(loader_seen?"LOADER ACTIVE":"SETUP CLOSED",loader_seen?"RESUMING":"SETTINGS NOT SAVED");
+    web_open=0;
+    panel_message("SETUP CLOSED","RESUMING");
 }
 static void setup_initial(struct netif *n){
-    if(ota.trial || loader_seen || (watchdog_hw->ctrl&WATCHDOG_CTRL_ENABLE_BITS))return;
+    if(ota.trial || setup_busy() || (watchdog_hw->ctrl&WATCHDOG_CTRL_ENABLE_BITS))return;
     if(setup_flag)setup_run(n,setup_flag);
     else if(setup_blank || (!WEB_WIRED && !settings.secret.ssid[0]))setup_run(n,WEB_RECOVER);
 }
 static void setup_idle(struct netif *n){
     int event=setup_button();
-    if(event)setup_run(n,event==10?WEB_RECOVER:WEB_LAN);
+    if(event){
+#ifdef RULE_HOST
+        if(fetch.running)rule_finish(2000);
+#endif
+        setup_run(n,event==10?WEB_RECOVER:WEB_LAN);
+    }
 }

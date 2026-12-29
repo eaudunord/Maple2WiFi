@@ -32,6 +32,13 @@ static void ax_receive(const uint8_t *data,unsigned len){
     if(!p)return;
     if(pbuf_take(p,data,len)!=ERR_OK || ax_net.input(p,&ax_net)!=ERR_OK)pbuf_free(p);
 }
+// Core 0 owns the queue. Submit immediately, leaving a refused transfer
+// at the head for ax_tick. Only ax_done releases an in-flight buffer.
+static void ax_kick_tx(void){
+    if(!ax.tx && ax.queued && wired && ax.dev && ax.link && !ax.failed &&
+       !ax.removed && tuh_mounted(ax.dev))
+        ax.tx=usbh_edpt_xfer(ax.dev,ax.out,ax.output[ax.head],ax.size[ax.head]);
+}
 static err_t ax_send(struct netif *n,struct pbuf *p){
     (void)n;
     if(!ax.link || ax.failed || ax.removed)return ERR_IF;
@@ -42,6 +49,7 @@ static err_t ax_send(struct netif *n,struct pbuf *p){
     if(pbuf_copy_partial(p,b+(ax.modern?8:4),p->tot_len,0)!=p->tot_len)return ERR_BUF;
     ax.size[slot]=ax_wrap(b,p->tot_len,ax.modern);
     ax.queued++;
+    ax_kick_tx();
     return ERR_OK;
 }
 static err_t ax_init_net(struct netif *n){
@@ -96,6 +104,7 @@ static bool ax_done(uint8_t dev,uint8_t ep,xfer_result_t result,uint32_t len){
     }else if(ep==ax.out && ax.tx){
         if(!ax.failed)ax.sent++;
         ax.tx=false;ax.head=(ax.head+1)%AX_QUEUE;ax.queued--;
+        ax_kick_tx();
     }
     return true;
 }
@@ -175,7 +184,7 @@ static void ax_tick(void){
     if(!ax.dev || ax.failed || ax.removed || !tuh_mounted(ax.dev))return;
     if(wired && ax.link){
         if(!ax.rx)ax.rx=usbh_edpt_xfer(ax.dev,ax.in,ax.input,sizeof ax.input);
-        if(!ax.tx && ax.queued)ax.tx=usbh_edpt_xfer(ax.dev,ax.out,ax.output[ax.head],ax.size[ax.head]);
+        ax_kick_tx();
     }
     uint32_t now=sys_now();
     if(ax.busy){if(now-ax.start>1500)ax.failed=true;return;}

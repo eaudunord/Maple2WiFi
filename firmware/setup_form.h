@@ -9,10 +9,10 @@ static int web_ini(char *out,size_t capacity,const sd_settings *c){
     int n=snprintf(out,capacity,"ssid=@\npassword=@\npairing_key=%s\nnetwork=%s\n"
         "address=" WEB_IP "\nnetmask=" WEB_IP "\ngateway=" WEB_IP "\ndns=" WEB_IP
         "\nafo=" WEB_IP "\ndebug=%u\ndebug_host=" WEB_IP "\npatches=%u\npatch_host=" WEB_IP
-        "\nota=%u\nvpn_profiles=%u\n%s%s",sd_paired(&c->secret)?"@":"",
+        "\nota=%u\nvpn_profiles=%u\n%s%s%s",sd_paired(&c->secret)?"@":"",
         c->lan==1?"static":c->lan==2?"upnp":"dhcp",WEB_OCTETS(c->ip),WEB_OCTETS(c->mask),
         WEB_OCTETS(c->gw),WEB_OCTETS(c->dns),WEB_OCTETS(c->afo),c->debug,
-        WEB_OCTETS(c->debug_ip),c->patch,WEB_OCTETS(c->patch_ip),c->ota,c->profiles,c->bba_force?"bba_force=1\n":"",c->secret.ssid[0]?"":"wired_only=1\n");
+        WEB_OCTETS(c->debug_ip),c->patch,WEB_OCTETS(c->patch_ip),c->ota,c->profiles,c->gamespy_off?"gamespy_fix=0\n":"",c->bba_force?"bba_force=1\n":"",c->secret.ssid[0]?"":"wired_only=1\n");
     if(n<=0 || (size_t)n>=capacity)return 0;
     if(c->presence.enabled || c->presence.name[0] || c->presence.email_hash[0]){
         int extra=snprintf(out+n,capacity-n,"dcnow=%u\ndcnow_name=%s\ndcnow_email_hash=%s\n",
@@ -45,7 +45,7 @@ static int web_decode(char *out,size_t cap,const char *s){
 typedef struct {
     char pin[5],ssid[33],password[65],action[12],ip[16],slot[2];
     char token[33],lan[2],dns[16],afo[16],debug[2],debughost[16],patch[2],
-        patchhost[16],ota[2],dual[2],pair[65],bba[2],dcnow[2],dcname[33],dcemail[255],dcclear[2];
+        patchhost[16],ota[2],dual[2],pair[65],bba[2],gamespy[2],dcnow[2],dcname[33],dcemail[255],dcclear[2];
 } web_fields;
 static int web_form(char *s,web_fields *f){
     unsigned seen=0;
@@ -60,7 +60,7 @@ static int web_form(char *s,web_fields *f){
         struct {const char *name;char *dst;size_t n;} fields[]={
             FIELD(pin),FIELD(ssid),FIELD(password),FIELD(action),FIELD(ip),FIELD(slot),
             FIELD(token),FIELD(lan),FIELD(dns),FIELD(afo),FIELD(debug),FIELD(debughost),
-            FIELD(patch),FIELD(patchhost),FIELD(ota),FIELD(dual),FIELD(pair),FIELD(bba),FIELD(dcnow),FIELD(dcname),FIELD(dcemail),FIELD(dcclear)};
+            FIELD(patch),FIELD(patchhost),FIELD(ota),FIELD(dual),FIELD(pair),FIELD(bba),FIELD(gamespy),FIELD(dcnow),FIELD(dcname),FIELD(dcemail),FIELD(dcclear)};
 #undef FIELD
         unsigned i=0,count=sizeof fields/sizeof *fields;
         while(i<count && strcmp(fields[i].name,s))i++;

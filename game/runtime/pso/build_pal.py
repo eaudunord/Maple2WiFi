@@ -1,4 +1,4 @@
-"""Build the stock PSO v2 PAL hardware trial. Run in a private build directory."""
+"""Build the stock PSO v2 hardware trial. Run in a private build directory."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -14,13 +14,22 @@ PAL_ID = bytes.fromhex("5a7ce62ffb40180b968b0baede4242ebb95df5838e183fbaab5391fc
 BOOT_SHA = "f1178af0a4ec1b117a8ebd620b38ea7556cb20b451951dbb3ed06c7ea7069b4a"
 
 
-def verify_disc(path):
+REGIONS = {
+    "PAL": (PAL_ID, BOOT_SHA),
+    "US": (bytes.fromhex("e41800b25f72e969cfa3b9f0c22f4061a72488b169f6010b17f951621a4facb1"), BOOT_SHA),
+    "JP": (bytes.fromhex("da2086bd486e3d23481424e421270f04f0736958469012fc34e7b7e6375bcead"),
+           "0581c3eb42610a962141165a94da5d7a7a58e271f371944368472195cc9b5b48"),
+}
+
+
+def verify_disc(path, region="PAL"):
+    identity, digest = REGIONS[region]
     disc = Disc(path.resolve())
     ip = disc.read(45000, 32768)
     boot = disc.get(disc.boot)
-    if (hashlib.sha256(ip + boot).digest() != PAL_ID or
-            hashlib.sha256(boot).hexdigest() != BOOT_SHA):
-        raise ValueError("Expected stock PAL MK-5119350 V1.000 IP and 1ST_READ")
+    if (hashlib.sha256(ip + boot).digest() != identity or
+            hashlib.sha256(boot).hexdigest() != digest):
+        raise ValueError(f"Expected stock PSO Ver. 2 {region} IP and 1ST_READ")
     return ip, boot
 
 
@@ -28,12 +37,12 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def build(path):
-    _, boot = verify_disc(path)
-    cc = ("sh-elf-gcc", "-DPSO_PAL", "-m4-single-only", "-ml", "-Os",
+def build(path, region="PAL"):
+    _, boot = verify_disc(path, region)
+    cc = ("sh-elf-gcc", f"-DPSO_{region}", "-m4-single-only", "-ml", "-Os",
           "-ffreestanding", "-nostdlib", "-Wall")
     run(*cc, "-c", SRC/"driver.c", SRC/"fixture.c")
-    run("sh-elf-ld", "--defsym=pal=1", "-EL", "-T", SRC/"fixture.ld",
+    run("sh-elf-ld", f"--defsym={region.lower()}=1", "-EL", "-T", SRC/"fixture.ld",
         "driver.o", "fixture.o", "-o", "repeat.elf")
     for section, name in (("install","install"), ("aux","aux"), ("driver","repeat"),
                           ("queue","queue"), ("extra","extra"), ("test","commands")):
@@ -44,15 +53,16 @@ def build(path):
     if not 0 < len(code) <= 0x3000:
         raise ValueError("Invalid startup payload")
     header = struct.pack("<4sIII32s32s48s", b"MRL1", len(boot), len(code)+128, 0,
-                         PAL_ID, hashlib.sha256(code).digest(),
-                         b"PSO Ver.2 PAL - Maple BBA test")
+                         REGIONS[region][0], hashlib.sha256(code).digest(),
+                         f"PSO Ver.2 {region} - Maple BBA RX2".encode())
     return header + code
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gdi", type=Path)
+    parser.add_argument("--region", choices=REGIONS, default="PAL")
     args = parser.parse_args()
-    data = build(args.gdi)
-    Path("PSOv2PAL.m2w").write_bytes(data)
+    data = build(args.gdi, args.region)
+    Path(f"PSOv2{args.region}.m2w").write_bytes(data)
     print(len(data), hashlib.sha256(data).hexdigest())

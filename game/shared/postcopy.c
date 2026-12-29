@@ -21,6 +21,7 @@ Plan plan __attribute__((section(".params")))={0};
 volatile unsigned selection[4] __attribute__((section(".params")))={0};
 #endif
 static void halt(unsigned color){
+    // Fatal transfer errors cannot return to the menu. Keep the error screen.
     REG(0xa05f8040)=color;
     unsigned rgb=((color>>8)&0xf800)|((color>>5)&0x7e0)|((color>>3)&31);
     for(unsigned i=0;i<640*480;i++)((volatile uint16_t*)0xa5000000)[i]=rgb;
@@ -55,5 +56,7 @@ void run(void){
 #elif defined(M2W_CHUCHU)
     ((Image*)(GAME|0x20000000u))->start();
 #endif
+#ifdef M2W_VISUAL_DIAGNOSTICS
     REG(0xa05f8040)=0x00ff00;
+#endif
 }

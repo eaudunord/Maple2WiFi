@@ -93,7 +93,17 @@ def command(cmd):
     return v[0]
 def swap(b):
     return b"".join(b[i:i+4][::-1] for i in range(0,len(b),4))
-def poll(q=None,init=False,wire=False):
+def poll(q=None,init=False,wire=False,early=True):
+    if q and early:
+        # Use the real interrupt entry, after the stock Maple lock drops.
+        v=until(sy["_maple_complete"])
+        assert v[17]==0x8c36f116 and not word(0xa05f6c18)&1 and word(state)
+        valid=(q[4:8]==struct.pack(">HH",word(state+4),word(state+8))
+               and q[8]==word(state+12) and q[11]==4)
+        put(0xac3d00c0,swap(q if wire else q[:1]+bytes.fromhex("e0c081")+q[4:]))
+        until(0x8c36f116)
+        assert word(state)==int(not valid)
+        q=None
     v=until(0x8c3702e6)
     assert v[3]==sy["_maple_final"] and not word(0xa05f6c18)&1
     if init:
@@ -122,8 +132,9 @@ def poll(q=None,init=False,wire=False):
     return data
 op=poll(init=True)
 assert op[4:9]==bytes.fromhex('0001000001')
-assert poll()==op
-q=poll(op)
+assert poll(op[:-1]+b"\x05")==op
+assert word(state+36)==1
+q=poll(op,early=False)  # Late OPEN must still work at the list builder.
 assert q[8]==2 and command(4)==1
 assert poll(op)==q
 stream=b""

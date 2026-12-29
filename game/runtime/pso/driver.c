@@ -1,4 +1,6 @@
+#ifndef NT_LAN
 #include "layout.h"
+#endif
 /* Ver.2, experimental. Stream commands are wire bytes. */
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -15,17 +17,26 @@ Link link_state __attribute__((section(".state"), aligned(32)));
 #define QUEUE __attribute__((section(".queue"),noinline))
 #define AUX __attribute__((section(".aux")))
 static inline void indicate(u32 color){
+#ifdef M2W_VISUAL_DIAGNOSTICS
     L.color=color;
     L.ticks=121;
+#else
+    (void)color;
+#endif
 }
 AUX int present(int kind) { return kind==4?0:-1; }
-// Only the stock PAL BBA provider can enter this driver. The two
-// 3200-byte default serial rings are fixed storage in the gameplay image.
+// PSO supplies two fixed 3200-byte default serial rings in the gameplay
+// image. Other ntLan games use their own reserved resident storage.
 // Never follow a caller-supplied PPP pointer or use physical G2 memory.
 static QUEUE int available(void){
+#ifdef NT_LAN
+    // The alternate entry allocates a private queue within the resident.
+    return 1;
+#else
     if(*(volatile u32*)PPP_OPEN)return 0;
     volatile u32 *v=(volatile u32*)PPP_OVERRIDES;
     return !(v[0]|v[1]|v[2]|v[3]);
+#endif
 }
 static inline u8 *slot(u32 index){
     return (u8*)PPP_RINGS+1600u*(index&3);
@@ -132,16 +143,27 @@ __attribute__((section(".extra"))) int request(u8 *p){
     p[0]=2+pad/4;p[1]=0xc0;p[2]=0xe0;p[3]=0x80;
     be16(p+4,L.id);be16(p+6,L.seq);
     p[8]=L.op; be16(p+9,n);p[11]=4;
+#ifdef OUTTRIGGER_DHCP
+    if(L.op==1 && route_probe)p[11]=8;
+#endif
     for(u32 i=n;i<pad;i++)p[i+12]=0;
     return 12+pad;
 }
 int response(const u8 *p,u32 size){
     if(!L.pending || !L.op || size<12)return -1;
     u32 n=read16(p+9);
+    int version_ok=p[11]==4;
+#ifdef OUTTRIGGER_DHCP
+    int dcnet=L.op==1 && route_probe && p[11]==8;
+    version_ok|=dcnet;
+#endif
     if(p[0]*4u+4!=size || size!=12+((n+3)&~3u) || n>512 ||
        p[1]!=0xe0 || p[2]!=0xc0 || p[3]!=0x81 || p[8]!=L.op ||
-       read16(p+4)!=L.id || read16(p+6)!=L.seq || p[11]!=4 ||
+       read16(p+4)!=L.id || read16(p+6)!=L.seq || !version_ok ||
        (L.op!=2 && n))return -1;
+#ifdef OUTTRIGGER_DHCP
+    if(L.op==1)discover_attempts=dcnet?6:3;
+#endif
     L.pending=0;
     L.seq=(L.seq+1)&65535;
     retire();
@@ -167,36 +189,48 @@ int response(const u8 *p,u32 size){
 #define V(a) (*(volatile u32 *)(a))
 // In-place wire conversion only while Maple DMA is idle. The DMA buffer
 // is exclusively accessed through P2, never the cached alias.
+#ifdef NT_LAN
+static u32 nt_dma[256] __attribute__((aligned(32)));
+#define RX ((u32)nt_dma|0x20000000u)
+#else
 #define RX NET(0xac3dd000u)
+#endif
 #define TEMP ((u8*)RX)
-static u32 pack(const u8 *p){
-    return ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];
-}
-static void finish(void){
+static void finish(int early){
     volatile u32 *buf=(volatile u32*)RX;
     u32 count=(buf[0]>>24)+1;
     if(count>=3 && count<=131){
-        for(u32 i=0;i<count;i++){
-            u32 v=buf[i];
-            for(u32 j=0;j<4;j++)TEMP[i*4+j]=v>>(24-j*8);
-        }
+        for(u32 i=0;i<count;i++)buf[i]=__builtin_bswap32(buf[i]);
         response(TEMP,count*4);
+        // A malformed or stale reply must not be converted a second time.
+        if(early)buf[0]=0xffffffff;
     }
     if(!L.pending)L.misses=0;
-    else if(++L.misses>=180){
+    else if(!early && ++L.misses>=180){
         indicate(0xff0000);
         reset_link();
         return;
     }
     if(L.op && L.closing && !L.pending && L.head==L.tail)L.op=3;
+#ifdef OUTTRIGGER_DHCP
+    // Older firmware ignores marker 8. Start a distinct legacy session
+    // rather than changing a pending request under the same ID.
+    if(L.op==1 && route_probe && L.misses>=12){
+        route_probe=0;
+        L.id=L.id==65535?1:L.id+1;
+        L.pending=0;
+    }
+#endif
 }
 int maple_final(void){
     u32 ctx=V(MAPLE_CTX);
     volatile u32 *last=(volatile u32*)V(ctx+0xfcc);
     *last|=0x80000000;
+#ifdef M2W_VISUAL_DIAGNOSTICS
     if(L.ticks)V(0xa05f8040)=--L.ticks?L.color:0;
+#endif
     if(!L.op || (V(0xa05f6c18)&1) || !(V(0xa05f6ce8)&1))return 0;
-    if(L.pending)finish();
+    if(L.pending)finish(0);
     if(!L.op)return 0;
     u32 words=V(ctx+0xfd8);
     u32 start=V(ctx+0x10a8+4*(V(ctx+0x10b8)&1));
@@ -209,7 +243,9 @@ int maple_final(void){
     volatile u32 *d=last+words;
     d[0]=0x80030000|(count-1);
     d[1]=RX&0x0fffffff;
-    for(u32 i=0;i<count;i++)d[2+i]=pack(TEMP+4*i);
+    // The in-place request is word aligned and padded. Read each
+    // uncached DMA word once, including an incomplete final record.
+    for(u32 i=0;i<count;i++)d[2+i]=__builtin_bswap32(V(RX+4*i));
     __asm__ volatile("" ::: "memory");
     V(RX)=0xffffffff;
     *last&=0x7fffffff;
@@ -217,6 +253,23 @@ int maple_final(void){
 }
 AUX int link_ready(void){return L.op==2 && !L.closing;}
 
+#ifndef NT_LAN
+// Stock Maple releases the list lock before this status call. Preserve
+// its return value. Never start a transfer or count a timeout here.
+static QUEUE u32 maple_complete(void){
+    if(L.pending && !(V(0xa05f6c18)&1) && (V(0xa05f6ce8)&1))
+        finish(1);
+    return ((u32(*)(void))MAPLE(0x8c37d770))();
+}
+static void clear_state(void);
+static QUEUE int bind_maple(void){
+    if(V(MAPLE(0x8c37c0d8))!=MAPLE(0x8c37d770) ||
+       V(MAPLE(0x8c37d284))!=MAPLE(0x8c37ea04))return -1;
+    clear_state();
+    V(MAPLE(0x8c37c0d8))=(u32)maple_complete;
+    V(MAPLE(0x8c37d284))=(u32)maple_final;
+    return 0;
+}
 static AUX __attribute__((noinline)) void clear_state(void){
     volatile u8 *p=(volatile u8*)&L;
     for(u32 i=0;i<sizeof(Link);i++)p[i]=0;
@@ -227,8 +280,7 @@ static AUX __attribute__((noinline)) void clear_state(void){
 // The startup harness checks the complete overlay and pointer preimages.
 __attribute__((section(".install"))) int install(int kind){
     if(kind!=4 || CB[0] || CB[1] || V(LIVE_TABLE) ||
-       V(NET(0x8c37d284))!=NET(0x8c37ea04))return -1;
-    clear_state();
+       bind_maple())return -1;
     volatile u32 *table=(volatile u32*)NET(0x8c3d5af4);
     table[0]=(u32)open_link;
     table[4]=(u32)send_frame;
@@ -237,6 +289,6 @@ __attribute__((section(".install"))) int install(int kind){
     V(STATUS_PTR)=(u32)link_ready;
     V(CHECK_PTR)=(u32)present;
     V(QUERY_PTR)=(u32)present;
-    V(NET(0x8c37d284))=(u32)maple_final;
     return 0;
 }
+#endif

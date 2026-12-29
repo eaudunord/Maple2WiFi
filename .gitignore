@@ -39,6 +39,9 @@ __pycache__/
 Thumbs.db
 ota-request
 ota-request.tmp
+*.dma.json
+dnat-cache.txt
+/profiles/
 
 # Never commit SD credentials or provisioned profiles
 **/M2W/CONFIG.INI

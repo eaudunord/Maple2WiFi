@@ -1,6 +1,8 @@
-# Phantasy Star Online Ver. 2 PAL
+# Phantasy Star Online Ver. 2
 
-The package targets stock MK-5119350 V1.000 gameplay over broadband. It leaves the browser and network setup utility unchanged.
+The [game list](../../../patches/packages/README.md) includes separate broadband packages for PAL v1.000, US v1.004 and Japanese v1.014 gameplay. All three leave the browser, network setup utility, map data and account checks unchanged.
+
+Use the [network trial builder](../RELOAD.md#build-a-network-trial) for automatic region selection. Alternatively pass `--region US` or `--region JP` to `build_pal.py` in an empty build directory. The example and test addresses below are for PAL.
 
 ## Build and reproduce
 
@@ -17,19 +19,21 @@ For the firmware test, run `bash tests/test_direct.sh` in Linux with PICO_SDK_PA
 
 ## Memory and load order
 
-The primary launcher uses the low 16 KiB itself. MRL1 starts there briefly, restores the original entry and copies a 2,848-byte handoff to 0x8cb00000 for the load transition. The boot program's continuation runs it after gameplay loads. It restores the original continuation, checks seven code regions before writing, installs the driver and resumes the normal entry at 0x8c008428. The temporary page has no role after that point. The package leaves IP.BIN untouched.
+The primary launcher uses the low 16 KiB itself. MRL1 starts there briefly, restores the original entry and copies the handoff to a temporary 4 KiB page at 0x8cb00000. The boot program's continuation runs it after gameplay loads. It restores the original continuation, checks eight code regions before writing, installs the driver and resumes the normal entry at 0x8c008428. The temporary page has no role after that point. The package leaves IP.BIN untouched.
 
 | PAL address | Bytes | Purpose |
 | --- | ---: | --- |
-| 0x8c3ceb34 | 168 | Type-4 installer replacing physical open |
+| 0x8c3ceb34 | 148 | Type-4 installer replacing physical open |
 | 0x8c3cecec | 300 | Virtual provider |
 | 0x8c3cef20 | 1588 | Session state, descriptors and receive buffer |
-| 0x8c3cf5a0 | 428 | TX queue helpers inside the old overlay |
+| 0x8c3cf5a0 | 568 | TX queue and DMA completion helpers inside the old overlay |
 | 0x8c3cfb40 | 192 | Request generation |
-| 0x8c3cfc48 | 1044 | Replies and Maple finalizer |
+| 0x8c3cfc48 | 1072 | Replies and Maple finalizer |
 | 0xac3d00c0 | 1024 | Uncached DMA response and conversion |
 | 0x8c4fb0e4 | 6400 | Existing default PPP rings used as four TX slots |
 
 A first packet can queue while OPEN waits. DATA carries at most 512 bytes per existing poll. A busy sender returns an error, missed acknowledgements repeat the pending request, and 180 failed response checks bring the link down. The diagnostic fixture and its private stack are excluded from the package.
 
-The test image is 3,264 bytes, SHA-256 `036e287c2830e6c7e9493e1c2f8d0d4d3b23393a20a88a84fcee705f589de720`. Hardware timing, title-menu call order and server login still need console verification. The separate US and JP releases require their Hunter's License patch in the user's setup. Neither is served by this PAL profile. Preserve regional map tables and the matching IP payload when testing any other image.
+The bundled RX2 packages are 3,424 bytes each. Recompiled section sizes can vary. Use the matching ELF and section binaries for tests. After Maple DMA completes, the driver handles a reply before returning the original status to the game. The next list builder still checks for a late reply. Only the builder counts a missing acknowledgement. This preserves the existing timeout and poll rate.
+
+Hardware timing, title-menu call order and server login still need console verification. The US and Japanese releases have separate Hunter's License requirements. The networking packages leave these checks alone. Preserve regional map tables and the matching IP payload when testing any other image.

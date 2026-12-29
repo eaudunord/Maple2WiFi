@@ -1,5 +1,7 @@
 # Dreamcast compatibility scanner
 
+Every module also receives a [Maple timing screen](maple_audit/README.md). Expand the module and look for `dma_audit`. Review potential wait loops, interrupt masking and extra submission paths before extending DMA lists. The linked procedure covers the paired Flycast and hardware checks for new games.
+
 For secondary executables, browser returns and a dry run of the actual shared installer, see [Library patch strategies](LIBRARIES.md).
 
 This read-only survey compares modules to the US Quake III Arena v0.800 modem and Maple routines. Supply your own original reference. The tool includes no game bytes. Python 3.9 or later is sufficient.

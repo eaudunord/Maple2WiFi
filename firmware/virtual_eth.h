@@ -136,13 +136,16 @@ static void eth_input(unsigned n){
         dbg_event("BBA_ADDRESS",&console,0,0,0,len,-1);return;
     }
 #endif
-    struct pbuf *p=pbuf_alloc(PBUF_RAW,len,PBUF_RAM);
+    struct pbuf *p=pbuf_alloc(PBUF_LINK,len,PBUF_RAM);
     if(!p){flow.failed++;return;}
     memcpy(p->payload,ip,len);
+#ifdef M2W_SPLIT
+    if(!forward_packet(p,&serial_net,true))pbuf_free(p);
+#else
     if(!maple_input(p,&serial_net))pbuf_free(p);
+#endif
 }
-static void eth_poll(void){
-    drain_console();
+static void eth_one(void){
 #ifdef M2W_SPLIT
     if(bba_held){
         if(!game_live() || (!bba_force && !ip4_addr_cmp(&console,&game_ip)))return;
@@ -165,6 +168,11 @@ static void eth_poll(void){
         if(closed_token==active && used(&up)==n)up.tail=t+n;
         return;
     }
+#ifdef MAPLE_DCNOW
+    // First complete guest frame (including DHCP or static ARP). Do not
+    // consume or manufacture a reply until setup completes or fails open.
+    if(dc_hold(active))return;
+#endif
 #ifdef M2W_TIMING
     timing_input(t+len+1,1);
 #endif
@@ -173,6 +181,19 @@ static void eth_poll(void){
 #ifdef M2W_TIMING
     timing.matched=0;
 #endif
+}
+static void eth_poll(void){
+    drain_console();
+    // Drain one bounded burst before display/debug work. Yield on a
+    // partial record, address probe, backpressure or session transition.
+    for(unsigned i=0;i<4;i++){
+        unsigned before=up.tail;
+        eth_one();
+        if(up.tail==before || !used(&up) || active!=desired)break;
+#ifdef M2W_SPLIT
+        if(bba_held)break;
+#endif
+    }
 }
 static void eth_start(void){
 #ifdef M2W_SPLIT
@@ -184,6 +205,7 @@ static void eth_start(void){
     memset(&serial_net,0,sizeof serial_net);
     serial_net.output=eth_output;serial_net.mtu=1500;
     serial_net.flags=NETIF_FLAG_UP|NETIF_FLAG_LINK_UP;
-    eth_active=network_up=true;
+    // Only the local virtual adapter may receive packets from the LAN.
+    eth_active=true;network_up=!dcnet_enabled;
     dbg_event("BBA_OPEN",&console,0,0,0,0,0);
 }

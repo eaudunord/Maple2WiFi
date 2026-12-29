@@ -16,9 +16,11 @@ Ask the game network operator for permission and compatible profiles. The downlo
 python setup_pico.py --pair paired-patches/patch.key --patch-host 192.0.2.20 --ota --vpn profiles
 ```
 
-4. After the adapter reconnects, wait for **VPN READY** before dialing.
+4. After the adapter reconnects, wait for **READY** before dialing. If the screen says **VPN CONNECTING** or **VPN DNS**, give it time to finish.
 
-With profiles installed, the adapter connects automatically. Modem games wait for the VPN to be ready. Only traffic for the game network travels through it. Public internet traffic, broadband games and Sega Rally 2's separate connection use your normal connection.
+With profiles installed, the adapter connects automatically. Under normal routing, modem games using PPP wait for the VPN. The adapter checks each destination against the VPN subnet and routes supplied by the server, including any game address redirects. Other destinations go directly over your home network. Broadband games and Sega Rally 2's separate connection use the normal connection. [DCNet](SD-CONFIG.md#dcnet-for-modem-and-broadband-games) bypasses VPN routing.
+
+In a game such as Ooga Booga, you can switch lobbies without hanging up. The OLED follows the most recent eligible outbound game traffic. **VPN** means the adapter sent it through the tunnel. **DIRECT** means it went through the home network. DNS lookups and late TCP acknowledgements do not switch the label. If both routes are busy, the display can alternate.
 
 If the screen keeps showing **VPN RETRY**, check your network and ask the operator whether the profiles are still valid. To return to ordinary networking without a card, repeat the pairing command without `--vpn profiles`. For a card configured with VPN profiles, power off and set `vpn_profiles=0` in `M2W/CONFIG.INI` on that card. Keep your pairing key.
 

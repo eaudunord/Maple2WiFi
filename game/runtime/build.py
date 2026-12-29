@@ -33,7 +33,24 @@ def modem_workspace(b, address=base):
     return address + block + 0x100
 
 
-def detect(b,base=base):
+def eol_site(b,base,m):
+    refs = ptr(b,base+m)
+    for shift in (0,20):
+        if (refs == [m-6856-shift,m-6248-shift,m-5996-shift] and
+                crc(b[m-6092-shift:m-6074-shift])==0x04692be6):
+            return refs[-1]
+    raise ValueError("EOL layout")
+
+
+def context_ok(b,base,m):
+    ctx = word(b,m+80)
+    if base+len(b)<=ctx<=base+0xfefffc:
+        return True
+    # Two mastered binaries extend through the zeroed Maple BSS.
+    return (ctx,crc(b)) in ((0x8c40a638,0x93b6ec60),(0x8c3057d0,0x82f608af)) and word(b,ctx-base)==0
+
+
+def detect(b,base=base, extended=False):
     # Recognize Katana SDK layouts by function body and pointer relationships.
     def hits():
         for layout,offset,close,event,timer in [
@@ -46,9 +63,15 @@ def detect(b,base=base):
                 yield i+offset,i+timer
     table,timer=one(hits(),'DTE')
     m=one((i for i in allof(b,bytes.fromhex('13d31d90')) if crc(b[i:i+68])==0x58e739a6),'Maple')
-    need(ptr(b,base+m)==[m-6856,m-6248,m-5996] and crc(b[m-6092:m-6074])==0x04692be6,'EOL layout')
-    need(base<=word(b,timer)<base+len(b) and base+len(b)<=word(b,m+80)<0x8d000000,'timer/context')
-    country=one((i for i in ptr(b,0xa0600000) if any(b[i-j:i-j+12]==bytes([(j-1)//4])+bytes.fromhex('d30fe2306429240b004360') for j in (100,114,204))),'ID')
+    if extended:
+        eol_site(b,base,m)
+    else:
+        need(ptr(b,base+m)==[m-6856,m-6248,m-5996] and crc(b[m-6092:m-6074])==0x04692be6,'EOL layout')
+    need(base<=word(b,timer)<base+len(b) and (context_ok(b,base,m) if extended else base+len(b)<=word(b,m+80)<0x8d000000),'timer/context')
+    if extended and crc(b)==0x940fd0a6:
+        country=0x31db3c
+    else:
+        country=one((i for i in ptr(b,0xa0600000) if any(b[i-j:i-j+12]==bytes([(j-1)//4])+bytes.fromhex('d30fe2306429240b004360') for j in (100,114,204))),'ID')
     probes=[i+4 for i in ptr(b,0xa0600004) if word(b,i+8)==0xa0600000]
     need(len(probes)<=1,'probe')
     # A CD read followed by execution from the same low address.

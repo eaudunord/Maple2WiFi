@@ -2,6 +2,7 @@
 .section .text
 .align 2
 .global _create_device,_complete,_writer
+#ifndef CE_FIXTURE
 _create_device:
  sts.l pr,@-r15
  add #-40,r15
@@ -47,6 +48,7 @@ _complete:
  nop
 .align 2
 done: .long COMPLETE_IAT
+#endif
 _writer:
  sts pr,r0
  mov.l site,r1
@@ -70,3 +72,42 @@ forward:
 site: .long SUBMIT_PR
 poll: .long _service
 saved: .long _original
+
+#ifdef ACK_IAT
+! Only the verified success branch of the Maple worker has R8=ctx, R9=1.
+! Forward the stock acknowledgement first, including its argument home area.
+.global _acknowledge
+.align 2
+_acknowledge:
+ sts pr,r0
+ mov.l ack_site,r1
+ cmp/eq r1,r0
+ bf ack_forward
+ mov #1,r1
+ cmp/eq r1,r9
+ bf ack_forward
+ sts.l pr,@-r15
+ add #-16,r15
+ mov.l ack_saved,r0
+ mov.l @r0,r0
+ jsr @r0
+ nop
+ add #16,r15
+ mov.l r0,@-r15
+ mov.l retire_addr,r0
+ jsr @r0
+ mov r8,r4
+ mov.l @r15+,r0
+ lds.l @r15+,pr
+ rts
+ nop
+ack_forward:
+ mov.l ack_saved,r0
+ mov.l @r0,r0
+ jmp @r0
+ nop
+.align 2
+ack_site: .long ACK_PR
+ack_saved: .long _original_ack
+retire_addr: .long _retired
+#endif

@@ -59,7 +59,11 @@ static void packet(unsigned id,int port,unsigned n,unsigned server,const uint8_t
     assert(udp_sendto_if_src(s,b,&remote,port,&dc,&console)==ERR_OK);
     pbuf_free(b);
     for(int i=0;i<50 && !size;i++)tick(id);
-    assert(size==28+n && !memcmp(wire+16,port==53 && !target?&resolver:&remote,4));
+    ip_addr_t wire_dest=port==53 && !target?resolver:remote;
+#ifdef M2W_SPLIT
+    if(port==9500 && target)IP4_ADDR(&wire_dest,146,185,135,179);
+#endif
+    assert(size==28+n && !memcmp(wire+16,&wire_dest,4));
 #ifdef M2W_SPLIT
     assert(!memcmp(wire+12,&game_ip,4));
     assert(wire[20]*256u+wire[21]==27960);
@@ -523,20 +527,38 @@ int main(int argc,char **argv){
         if(id>=4){
             // Command-looking payload, malformed escape and ordinary flags
             // cannot drop carrier. Split the genuine escape over many polls.
-            static const char noise[]="\176\377\003\041+++ATH0\r\176+++ATH1\r\176";
+            static const char noise[]="\176\377\003\041+++ATH0\r\176+++ATH1\r\176+++ATZH1\r\176";
             put(&up,(const uint8_t*)noise,sizeof noise-1);tick(id);
             assert(network_up && !hanging_up);
-            for(int j=0;j<3;j++){put(&up,(const uint8_t*)"+",1);tick(id);}
+            const char *capture=getenv("M2W_HANGUP_CAPTURE");
+            uint8_t serial[9];
+            if(capture && id==4){
+                FILE *file=fopen(capture,"rb");
+                assert(file && fread(serial,1,9,file)==9 && fgetc(file)==EOF);
+                fclose(file);
+                assert(!memcmp(serial,"+++ATZH0\r",9));
+                put(&up,serial,3);tick(id);ms+=100;
+            }else for(int j=0;j<3;j++){put(&up,(const uint8_t*)"+",1);tick(id);}
             if(id==5){
                 ms+=1001;direct_poll(id,ms*1000);
                 assert(used(&down)==4);
                 take(&down,(uint8_t*)got,4);assert(!memcmp(got,"OK\r\n",4));
             }
-            const char *end=id==4?"ath0\rATDT555\r":"\r\nATZ\rATDT555\r";
-            put(&up,(const uint8_t*)end,strlen(end));
+            const char *end=getenv("M2W_COMBINED_HANGUP")?"ATZH0\rATDT555\r":id==4?"ath0\rATDT555\r":"\r\nATZ\rATDT555\r";
+            if(capture && id==4){
+                put(&up,serial+3,6);direct_poll(id,ms*1000);
+                assert(hanging_up && !network_up);
+                direct_poll(id,ms*1000);
+                assert(!peer && modem_idle && !hanging_up && !network_up);
+                puts("Flycast capture carrier down and idle");
+                put(&up,(const uint8_t*)"ATDT555\r",8);
+            }else put(&up,(const uint8_t*)end,strlen(end));
             direct_poll(id,ms*1000);
-            assert(hanging_up && !network_up && used(&up)==8);
-            direct_poll(id,ms*1000);
+            if(!capture || id!=4){
+                assert(hanging_up && !network_up && used(&up)==8);
+                direct_poll(id,ms*1000);
+            }
+            assert(!modem_idle);
             assert(!peer && !hanging_up && dialing && !used(&up));
             for(unsigned j=0;j<SLOTS;j++)assert(!ports[j].socket);
             for(unsigned j=0;j<NAT_TCP_MAX;j++)assert(!flows[j].wan_port);

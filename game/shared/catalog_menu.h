@@ -193,7 +193,11 @@ static void mounted_disc(void){
         int init=-1,read_result=-1;
         unsigned attempts=0,reads=0;
         uint64_t start=timer_us_gettime64();
+#ifdef M2W_BOOT_DISC
+        show("Checking retail GD-ROM...");
+#else
         show("Checking selected openMenu disc...");
+#endif
         for(unsigned i=0;;i++){
             int state=-1,type=-1;
             int rc=cdrom_get_status(&state,&type);
@@ -212,7 +216,11 @@ static void mounted_disc(void){
             if(timer_us_gettime64()-start>=10000000u || i>=40)break;
             thd_sleep(250);
         }
+#ifdef M2W_BOOT_DISC
+        show("GD-ROM not ready. Close lid and retry.");
+#else
         show("Disc not ready / openMenu");
+#endif
         line(3,"First drive check");line(4,first);
         line(5,"Last drive check");line(6,last);
         snprintf(detail,sizeof detail,"Init x%u rc %d   Read x%u rc %d",attempts,init,reads,read_result);
@@ -230,6 +238,16 @@ static void mounted_disc(void){
 }
 int main(void){
     vid_set_mode(DM_640x480,PM_RGB565);
+#ifdef M2W_BOOT_DISC
+    show("Stopping boot disc...");
+    cdrom_spin_down();
+    show("Swap discs when the drive stops.");
+    line(4,"Insert the original Dreamcast GD-ROM.");
+    line(5,"Close the lid, then press A.");
+    line(7,"Controller on A / Maple2WiFi on D");
+    press_allowed(CONT_A);
+    iso_reset();
+#endif
     mounted_disc();
     show("Updating whitelist and patches on port D...");
     unsigned status=refresh();

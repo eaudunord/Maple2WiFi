@@ -190,11 +190,14 @@ def developer_package(folder, identity):
 
 
 class Service:
-    def __init__(self, root):
+    def __init__(self, root, package_dir=None):
         self.key = (root / "patch.key").read_bytes()
         if len(self.key) != 32:
             raise ValueError("Invalid pairing key")
         self.root = root
+        self.package_dir = root / "packages" if package_dir is None else package_dir
+        if package_dir is not None and not self.package_dir.is_dir():
+            raise ValueError("Package override directory does not exist")
         self.nonce = None
         self.package_session = None
         self.reload()
@@ -215,7 +218,7 @@ class Service:
             if not index and self.package_session != (nonce,ident):
                 self.package_session = (nonce,ident)
                 try:
-                    self.package = developer_package(self.root/"packages",ident)
+                    self.package = developer_package(self.package_dir,ident)
                 except (OSError,ValueError) as exc:
                     print("Package rejected",exc,flush=True)
                     self.package = None

@@ -7,6 +7,30 @@ static int vpn_random(void *arg,uint8_t *out,size_t len){
 #define VPN_TEST
 #include "test_split.c"
 
+static uint8_t update_key[32];
+static ip_addr_t patch_host;
+static bool patch_enabled=true;
+static struct {int running;} updater;
+#define get_rand_64() 1
+#include "redirect_update.h"
+static void test_redirects(void){
+    static const uint8_t packet[]={82,83,80,49,97,98,99,100,101,102,103,104,172,17,18,2,146,185,135,179,37,28,6,172,17,1,1,146,185,135,179,37,28,17,67,192,38,235,231,98,69,118,135,113,26,242,238,213,30,174,105,254,177,226,37,217,245,111,124,242,144,154,195,219,202,180};
+    IP4_ADDR(&patch_host,192,0,2,11);
+    memcpy(rule_update.query,"RUL1abcdefgh",12);
+    rule_update.pending=true;
+    for(int i=0;i<4;i++){
+        struct pbuf *p=pbuf_alloc(PBUF_RAW,sizeof packet,PBUF_RAM);
+        assert(p && !pbuf_take(p,packet,sizeof packet));
+        if(i==0)((uint8_t*)p->payload)[13]^=1;
+        if(i==1)network_up=true;
+        rules_recv(NULL,NULL,p,&patch_host,i==2?1234:DBG_PORT);
+        network_up=false;
+        if(i<3)assert(!fixes.updated && redirect_count==15);
+    }
+    assert(fixes.updated==1 && redirect_count==2 && !rule_update.pending);
+    assert(redirect_to(lwip_htonl(0xac110101),9500,17)==lwip_htonl(0x92b987b3));
+    puts("Authenticated redirect update, bad signature, wrong sender port and live-session guard passed");
+}
 static int fd;
 static err_t loop_udp(struct netif *net,struct pbuf *p,const ip_addr_t *dst){
     uint8_t buf[2048];
@@ -36,7 +60,7 @@ int main(int argc,char **argv){
         puts("VPN-capable firmware without profiles uses ordinary game networking");
         return 0;
     }
-    lwip_init();afo_init();
+    lwip_init();afo_init();test_redirects();
     ip_addr_t ip,mask,gw;
     IP4_ADDR(&ip,198,51,100,11);IP4_ADDR(&mask,255,255,255,0);
     IP4_ADDR(&gw,198,51,100,1);resolver=gw;
@@ -87,13 +111,35 @@ int main(int argc,char **argv){
     for(int i=0;i<600 && !rx_count;i++)step();
     printf("Tunnel tx %u rx %u drops %u\n",vpn.tx,vpn.rx,vpn.drops);
     assert(rx_count==1 && vpn.tx==1 && vpn.rx==1);
+    assert(active==1 && vpn_game_session==active);
     udp_remove(s);
+    unsigned before=fixes.corrected;
+    dc_tcp(1,expected_udp,3290,4500,TCP_SYN|TCP_PSH,7,0);
+    assert(vpn.tx==2 && fixes.corrected==before+1);
+    puts("Routed OpenVPN GameSpy correction passed");
     wifi.output=capture;
     ip_addr_t old,remote;
     IP4_ADDR(&old,172,17,18,2);IP4_ADDR(&remote,146,185,135,179);
+    // Same PPP session, as when backing out of an Ooga Booga lobby.
+    assert(dc_tcp(1,remote,1029,15204,TCP_ACK,1,0));
+    assert(dc_tcp(1,remote,1029,15204,TCP_FIN|TCP_ACK,2,0));
+    assert(dc_tcp(1,remote,1030,53,TCP_SYN,3,0));
+    assert(vpn_game_session==active);
+    assert(dc_tcp(1,remote,1031,15204,TCP_SYN,4,0));
+    assert(!vpn_game_session && vpn.ready);
+    dc_tcp(1,expected_udp,1032,15204,TCP_SYN,5,0);
+    assert(vpn_game_session==active);
+    assert(dc_tcp(1,remote,1031,15204,TCP_ACK|TCP_PSH,6,43));
+    assert(!vpn_game_session);
+    dc_tcp(1,expected_udp,1032,15204,TCP_ACK,7,0);
+    assert(!vpn_game_session);
+    dc_tcp(1,expected_udp,1032,15204,TCP_ACK|TCP_PSH,8,16);
+    assert(vpn_game_session==active);
+    puts("Same-session VPN and Direct lobby display changes passed");
     unsigned nat=dc_tcp(1,old,3200,9500,TCP_SYN,1,0);
 #ifdef M2W_SPLIT
     assert(nat==3200);check_tcp_wire(game_ip,remote,nat,9500);
+    assert(!vpn_game_session);
 #else
     assert(nat);check_tcp_wire(ip,remote,nat,9500);
 #endif

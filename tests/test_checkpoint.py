@@ -1,4 +1,5 @@
 """Verify the published bundles without any user profiles or game files."""
+import hashlib
 from pathlib import Path
 import re
 import tempfile
@@ -15,7 +16,20 @@ class PublicCheckpoint(unittest.TestCase):
         rows = re.findall(r"/packages/([\w-]+[.]m2w)\) [|] `([0-9A-F]{8})[.]M2W`", table)
         expected = [(p.name, p.read_bytes()[16:20].hex().upper()) for p in folder.glob("*.m2w")]
         self.assertCountEqual(rows, expected)
-        self.assertTrue((ROOT / "firmware/Maple2WiFi.uf2").is_file())
+        self.assertEqual(len(rows), len(set(rows)))
+        self.assertIn(f"{len(rows)} experimental packages", table)
+
+    def test_installer_matches_dcnet_packages(self):
+        # The Pico selects the two WinCE transformations by full file hash.
+        # A recompiled package or stale installer can silently break selection.
+        from ota_service import DUAL, DUAL_PT, parse
+        raw = (ROOT / "firmware/Maple2WiFi.uf2").read_bytes()
+        self.assertEqual(raw[544:800], DUAL_PT)
+        app, mode = parse(raw)
+        self.assertEqual(mode, DUAL)
+        for name in ("HundredSwords", "RuneJade"):
+            data = (ROOT / "patches/packages" / (name + ".m2w")).read_bytes()
+            self.assertTrue(hashlib.sha256(data).digest() in app, name)
 
     def test_private_server(self):
         with tempfile.TemporaryDirectory() as tmp:

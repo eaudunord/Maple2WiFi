@@ -100,8 +100,10 @@ static void ps_frame(volatile U *d,U swap){
 #endif
 static int final(void){
     report[4]++;
+#ifdef M2W_VISUAL_DIAGNOSTICS
     if(report[4]==1)REG(0xa05f8040)=report[3]==GAME_PROFILE?0x00ff00:0x00ffff;
     if(report[4]==150)REG(0xa05f8040)=0;
+#endif
     return finalize();
 }
 static int opened(U *args){

@@ -9,16 +9,19 @@ static err_t stream_receive(struct pbuf *b){
     uncredited+=b->tot_len;
     pbuf_free(b);return ERR_OK;
 }
-static void stream_pump(struct tcp_pcb *client){
+static void stream_credit(struct tcp_pcb *client,unsigned partial){
     // Maple owns the cached reply until the next sequence. Return TCP
     // receive space only after the bytes have left the ring for that cache.
     if(uncredited){
-        unsigned pending=used(&down);
+        unsigned pending=used(&down)+partial;
         if(uncredited>pending){
             tcp_recved(client,uncredited-pending);
             uncredited=pending;
         }else if(uncredited>=TCP_WND)stream_rx_busy++;
     }
+}
+static void stream_pump(struct tcp_pcb *client){
+    stream_credit(client,0);
     if(used(&up)){
         unsigned pos=up.tail&(CAP-1),n=used(&up);
         if(n>CAP-pos)n=CAP-pos;

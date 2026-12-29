@@ -10,14 +10,14 @@ static profile_set networks;
 static int profile_card;
 static void profile_capture(net_profile *p,const sd_settings *c){
     memcpy(p->ssid,c->secret.ssid,33);memcpy(p->pass,c->secret.pass,65);
-    // Preserve the encrypted profile record size. Old records have bit 7 clear.
-    p->lan=c->lan|(c->bba_force?128:0);p->used=1;
+    // Preserve the encrypted profile record size. Bit 6 opts out of GameSpy compatibility. Older records default to enabled.
+    p->lan=c->lan|(c->bba_force?128:0)|(c->gamespy_off?64:0);p->used=1;
     memcpy(p->ip,c->ip,4);memcpy(p->mask,c->mask,4);
     memcpy(p->gw,c->gw,4);memcpy(p->dns,c->dns,4);
 }
 static void profile_apply(sd_settings *c,const net_profile *p){
     memcpy(c->secret.ssid,p->ssid,33);memcpy(c->secret.pass,p->pass,65);
-    c->lan=p->lan&127;c->bba_force=p->lan>>7;
+    c->lan=p->lan&63;c->gamespy_off=(p->lan>>6)&1;c->bba_force=p->lan>>7;
     memcpy(c->ip,p->ip,4);memcpy(c->mask,p->mask,4);
     memcpy(c->gw,p->gw,4);memcpy(c->dns,p->dns,4);
 }
@@ -38,7 +38,7 @@ static int profile_cipher(net_record *r,profile_set *set,const uint8_t key[32],i
     mbedtls_gcm_free(&ctx);
     return !rc;
 }
-typedef struct {uint32_t since;int down,fired;} setup_hold;
+typedef struct {uint32_t since,tap,opened;int down,fired,first,prompt;} setup_hold;
 // A short release is ignored. A long press consumes its eventual release.
 static int setup_gesture(setup_hold *h,uint32_t now,int down,int locked){
     if(locked){*h=(setup_hold){0};return 0;}
@@ -47,6 +47,37 @@ static int setup_gesture(setup_hold *h,uint32_t now,int down,int locked){
     int event=!h->fired && h->down?(dt>=10000?10:(!down && dt>=3000?3:0)):0;
     if(event)h->fired=1;
     h->down=down;
+    return event;
+}
+
+// A prompt consumes its own press, including the release after confirmation.
+enum { BUTTON_CANCEL=1, BUTTON_DCNET=2 };
+static int front_event(setup_hold *h,uint32_t now,int down,int serving){
+    int release=h->down && !down && !h->fired;
+    uint32_t duration=now-h->since;
+    int event=setup_gesture(h,now,down,0);
+    if(serving){
+        h->first=h->prompt=0;
+        return event==10?10:release?BUTTON_CANCEL:0;
+    }
+    if(h->prompt){
+        // Five seconds to begin the hold. A timely press gets the full
+        // three seconds, even when its release is the threshold sample.
+        int timely=(down || release) && h->since-h->opened<5000;
+        if((!timely && now-h->opened>=5000) || release || (down && now-h->since>=3000)){
+            int confirm=timely && now-h->since>=3000;
+            h->prompt=0;h->fired=1;
+            return confirm?BUTTON_DCNET:0;
+        }
+        return 0;
+    }
+    // Measure the gap between taps without charging the second press
+    // against it. A longer press is still reserved for setup.
+    if(h->first && ((down || release)?h->since:now)-h->tap>600)h->first=0;
+    if(release && duration>=25 && duration<=450){
+        if(h->first){h->first=0;h->prompt=1;h->opened=now;}
+        else{h->first=1;h->tap=now;}
+    }
     return event;
 }
 

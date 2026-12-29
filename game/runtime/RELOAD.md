@@ -2,7 +2,7 @@
 
 ## Choosing a network path
 
-For new ports, prefer a game’s native broadband adapter path whenever it supports one. Check gameplay and each browser independently. Record the reason for using modem emulation when broadband is available, such as a required VPN route only implemented over PPP. A positive modem signature alone does not select the preferred route. This experimental builder currently detects modem interfaces only.
+For new ports, prefer a game’s native broadband adapter path whenever it supports one. Check gameplay and each browser independently. Record the reason for using modem emulation when broadband is available, such as a required VPN route only implemented over PPP. A positive modem signature alone does not select the preferred route. The library scanner detects modem interfaces. Broadband builds require a matching game profile.
 
 PSO Ver. 2 requires separate review. Its bootstrap and gameplay use low RAM, so the usual 16 KiB resident is unsafe. Preserve any regional Ultimate map payload at IP offsets 0x150 through 0x1B9 inclusive and the corresponding gameplay tables. A US DreamKey match describes the browser only. The [PAL package](pso/README.md) uses a temporary handoff and installs the driver into the gameplay image.
 
@@ -23,6 +23,38 @@ Three independent questions determine how far this gets.
 1. Can the loader enter the first executable safely? The experiment requires a particular Katana startup sequence with the entry pointer at byte 44. P1 and a narrower standalone P0 modem layout are recognized.
 2. Can the current program hand the next file to the resident? GINSU, the Sega low-memory launcher and the DreamKey return path are separate mechanisms. A recognized browser file alone cannot establish how a game launches it.
 3. Does a modem module use a known interface? DTE Open, Close, event handler, timer, Maple list finalizer, identity routines and reset accesses are checked separately. Matching DTE code alone is insufficient. Select the event convention after reviewing the caller.
+
+## Build a network trial
+
+Include the [Maple timing audit](../../tools/maple_audit/README.md) for every new game or revision. The trial builder writes a static screen beside the package. Follow it with paired Flycast runs, review of the game's DMA buffers and a console check. Record coverage separately for startup, network gameplay and browser transitions.
+
+For the [reviewed disc profiles](build_trial.py), use Python 3 and DreamSDK with the SH-4 compiler and binutils on PATH. From the repository root, run the following command with your original GDI and an output folder.
+
+```text
+python game/runtime/build_trial.py "game.gdi" trials
+```
+
+The builder identifies the disc, checks the required modules and produces a `.m2w` package and a local `.dma.json` timing report. Copy just the package into the patch server’s packages folder. Replace any older package for the same disc. Choose the developer package in openMenu. A successful build verifies the input and patch layout. Test the connection and a second connection after hanging up.
+
+| Game | Connection to select |
+|---|---|
+| Bomberman Online, Culdcept II, Outtrigger, PSO Ver. 2, Quake III Arena, Unreal Tournament | Broadband for gameplay. Culdcept II uses modem emulation for its browser. |
+| Jet Grind Radio, Sega Marine Fishing, Star Wars Racer | Browser only, using modem emulation |
+| Other trial profiles | Modem |
+
+The profiles target stock discs. They do not import translations, performance tweaks, account changes or PSO map data. Unreal Tournament includes RGB support. See [Windows CE](WINCE.md) for Rune Jade’s server changes. The experimental builder covers a subset of the project. The [published packages](../../patches/packages/README.md) have their own release schedule.
+
+### How the trials load
+
+- NBA 2K2 and NFL 2K2 load MAIN.BIN after their shared launcher. Their exact transfer sizes are checked separately. The larger secondary files do not increase the boot file limit. Both games and Ooga Booga use the original 4 KiB transmit and receive buffers, with one byte reserved to distinguish a full queue from an empty one. Hangup requests close the Maple session.
+- Pro Yakyuu checks each completed load into its network overlay area. It only installs the callbacks when the complete NET_DLL.BIN matches.
+- F355 Challenge uses a gap in the main executable for gameplay. The final browser jump moves the browser hook into low RAM. A matching return reinstalls the game driver. These stages are specific to this release.
+- Culdcept II and Outtrigger use the native Ethernet provider with a four-frame transmit queue. Quake III and Bomberman Online use the same Ethernet interface family as Unreal Tournament. No driver starts a second Maple poll.
+- Bomberman Online US keeps the original subnet checks for static addresses. For DHCP, it also checks whether the primary DNS address is empty. If so, the game collects DNS from the lease even when the saved manual DNS flag is set. This changes only the temporary flags used to build the DHCP option list. It leaves the console's saved settings alone.
+
+### Bomberman broadband regression checks
+
+Test automatic DNS, an empty manual DNS field, and a valid manual DNS address. Confirm the game sends its first lookup after the DHCP acknowledgement. The ADNS ticket error can occur before any lookup when the primary resolver is zero. Check both the error dismissal and normal lobby exit, then reconnect. A Maple close message confirms the adapter saw a close request. It cannot confirm that the game returned safely to its menu.
 
 ## Inspect and build
 
@@ -51,6 +83,14 @@ The SH linker may warn about a read/write/execute segment. The resident uses a s
 The standard package path is described in [Developer packages](PACKAGES.md). A native MRL1 bundle executes code. Only use builds from a trusted source. Avoid sharing manifests, copyrighted data, provisioning files and device logs. Do not put two packages with the same source identity on a server. Launching a developer package replaces the normal choice for that boot. The US Unreal Tournament networking package includes the SCIF RGB cable fix automatically on every binding of its verified bootstrap. Use `python game/runtime/reload.py stock.gdi UnrealTournament.m2w --ut-bba` for US gameplay. Select Broadband in game. The package installs NexGenDcLan and leaves the modem table alone. The old `--modem` command for this bootstrap also builds broadband. Browser modem support is excluded. RGB-only remains a separate legacy option.
 
 ## Execution and memory
+
+Normal game hooks leave the video border alone. Define `M2W_VISUAL_DIAGNOSTICS` when compiling a driver to enable its temporary color indicators for local testing. The reporting counters and Maple telemetry work in either build.
+
+The Sega Tetris JP trial enables `--dreamkey-return` for one verified Dream Passport 3 executable. The L-menu confirmation reaches a command 3 call through a private BIOS pointer at file offset `0x57a4c`. The builder checks the entire browser digest, the pointer and its sole caller. The runtime checks the armed launcher again before returning to the game. No other Dream Passport version inherits this match.
+
+Jet Grind Radio US uses the ordinary launcher hooks. For a controller test, load a save with Garage access and select Internet. Verify the browser while it owns the executable area. After Exit to Game, wait for the next successful binding before checking the main executable. The disc loader overwrites browser memory during this transition.
+
+Hardware test (2026-12-29, US browser build `8c27bfb3566f`): The tester confirmed repeated browser connections and successful returns to gameplay. The adapter log independently shows two separate PPP connections and disconnects with this build.
 
 The package binds the 32 KiB IP region and stock primary to a SHA-256 digest. It carries a separate SHA-256 of the payload. The loader stages the package in the existing 16 KiB window from `0x8c004000` up to `0x8c008000` exclusive. The first entry restores the original startup literal before calculating the stock checksum. The stock stack floor stays unchanged. The linker checks the entire footprint including queues, DMA storage, tables and sparse edits. There is no extra resident copy of a complete executable. Sparse replacement bytes still occupy RAM for the life of the resident. A larger SD card does not increase this budget.
 

@@ -29,6 +29,20 @@ Compare a real BBA, physical modem through DreamPi, Maple modem and Maple Ethern
 
 Measure game queue wait, Maple submission, adapter queue residence, UDP output duration, response wait, DMA completion and game delivery separately. Investigate long Wi-Fi upload stalls with per-packet logging on and off, then repeat over USB Ethernet. Correlate delays with lost debug records and network loop stalls. Test batching where queue data supports it. Maintain normal polling and verify controllers and VMUs under load.
 
+## F355 Challenge link cable
+
+The existing F355 modem and browser package does not support link races. The cable mode needs a raw peer service. Keep local cable mode available and request the online service only for a matchmaking session. The direct and VPN choices must apply to discovery, matchmaking and peer traffic together.
+
+The US game's racing update contains a 34-byte control record and a 158-byte state record. At one update per video frame, a 192-byte exchange has no capacity to catch up after a missed poll. Test two updates per direction in a dedicated 384-byte exchange with explicit credit and receive space. Keep the normal poll rate and skip insertion when the game's Maple list lacks space. Retain complete records, sequence numbers, duplicate suppression and the stock link buffers.
+
+The Netlink peer reads at most 1,024 bytes per datagram. Four 192-byte records fit with separators and decimal sequence numbers. Five can exceed that limit. Test gaps longer than the history, binary data containing separators, name exchange, timeout, exit and rematch before enabling the service. Never interpret a racing packet as a modem command.
+
+The SCIF version extends the executable beyond its original file size. A live package must relocate the added code and adapt the serial calls. Verify browser returns, controller and VMU operation, then compare two consoles and a mixed DreamPi pair.
+
+The [offline peer replay](tools/netlink/test_peer.c) exercises a 384-byte exchange with the Maple handler. Build it with `cc -std=c11 -DM2W_LINK_REPLAY tools/netlink/test_peer.c -o /tmp/m2w-peer && /tmp/m2w-peer`. Run again without the define to check that ordinary firmware rejects this experimental request. The echo fixture supplies the endpoint. It cannot verify NAT traversal, matchmaking, VPN routing or real console timing.
+
+An [offline framing prototype](tools/netlink/netlink_wire.h) keeps 796 bytes of connection state plus caller buffers. Run `cc -std=c11 tools/netlink/test_wire.c -o /tmp/m2w-wire && /tmp/m2w-wire` on Linux. The prototype splits outgoing binary delimiters across records. A legacy peer can still send ambiguous bytes. The caller must handle control packets, restrict responses to the matched peer and decide how to recover if an entire history is lost. The firmware does not include this prototype.
+
 ## Later candidates
 
 | Area | Direction |

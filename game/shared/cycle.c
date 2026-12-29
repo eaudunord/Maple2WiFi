@@ -50,7 +50,9 @@ static void clear_state(void){
     session=image.pair.generation*257u;
 }
 static void stop(U code){
+#ifdef M2W_VISUAL_DIAGNOSTICS
     REG(0xa05f8040)=0xff0000|code;
+#endif
     for(;;)__asm__ volatile("nop");
 }
 static void transfer(void){
@@ -88,8 +90,9 @@ static void write_word(U addr,U v){
     REG(addr)=v;
     __asm__ volatile("ocbp @%0"::"r"(addr):"memory");
 }
-static U ticks;
 static int final(void){
+#ifdef M2W_VISUAL_DIAGNOSTICS
+    static U ticks;
     if(++ticks<=180)
 #ifdef BROWSER
         REG(0xa05f8040)=0xffff;
@@ -97,6 +100,7 @@ static int final(void){
         REG(0xa05f8040)=0xff00;
 #endif
     else if(ticks==181)REG(0xa05f8040)=0;
+#endif
     return finalize();
 }
 #ifndef BROWSER

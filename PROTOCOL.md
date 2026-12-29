@@ -69,6 +69,18 @@ With timing enabled and a debug destination configured, a version 1 OPEN reply c
 
 The debug server receives LATENCY_US roughly every two seconds. Triples are sample count, mean and maximum in microseconds. Poll measures intervals between newly accepted DATA requests. UDP out measures final upload to local UDP send completion, excluding ambiguous PPP batches. UDP in measures receipt at the Pico to selection of the last byte for a Maple response. Neither measures server RTT. The modem additionally samples pump intervals, first buffered game TX to Maple submission and consumed Maple response to first game RX acceptance. Missed counts dropped poll records since startup. Skipped and clipped counts cover the reporting interval.
 
+Modem reports can include `rx_limit=192` or `rx_limit=224` and `serial=polls/full_tx/full_rx/split/limited/peak`. Each accepted DATA exchange counts once, even if its reply is replayed. A full upload from the console contains 192 data bytes. The optional timing trailer does not count. A full download uses the indicated receive limit. A split means bytes remained queued at the Pico after a full reply. Limited means bytes remained when the console granted less than the receive limit, including zero. Peak is the largest remaining queue in bytes. Counters reset after reporting or on a new session.
+
+Frequent splits suggest testing a wider transfer. Frequent limited replies point to the game draining its receive queue too slowly. A full reply alone can be an exact fit. These measurements use existing polls and include serial traffic before PPP opens.
+
+Run `python tools/serial_stats.py path/to/logfile.log` on the debug server log. The summary separates sessions and gaps in the debug message sequence. A gap can mean lost telemetry or a restart. It does not prove a missed Maple poll. The reported poll interval is the weighted mean of the firmware's rounded window averages.
+
+### Experimental modem replies for 4×4 Evolution
+
+Version 6 keeps the version 1 layout with a larger maximum receive credit of 224 bytes. The upload limit stays at 192 bytes. OPEN and CLOSE carry no data or credit. The adapter treats version 6 as serial and echoes the version in every reply. The test client tries up to three version 6 OPEN requests. Without a valid reply, it increments the session ID and uses version 1. Once open, it keeps the selected version through retries and CLOSE. Redial starts a fresh negotiation.
+
+Only the optional WinCE test build requests version 6. Its reply area starts 6,144 bytes into an 8,192-byte DMA allocation. A full reply uses 236 bytes. Existing game requests and the normal poll cadence are unchanged.
+
 ### Wide Ethernet and lobby telemetry
 
 Version 4 uses the same Ethernet record format and stop-and-wait sequencing as version 3. Both endpoints select 4 at OPEN. Bytes 9 and 10 are a big-endian payload byte count (0 through 512) on requests and replies. OPEN and CLOSE carry zero bytes. Each DATA request grants 512 bytes of receive credit through a dedicated 544-byte DMA buffer. The resident consumes the previous reply before advancing the sequence. The Pico retains unsent data and replays cached responses on duplicate requests. A full request needs 133 words of Maple list space including the descriptor. The firmware still accepts older formats. Deploy the new firmware before using the new broadband resident.
@@ -81,10 +93,52 @@ LOBBY_US records correlate eight-byte UDP requests to the first reply on the sam
 - wait ends when the Pico selects the last reply byte for Maple. next runs from selection until the next accepted DATA request, including DMA, game-side processing and polling delay.
 - total is net + wait + next in microseconds. It excludes upload, pre-submission game time and subsequent game processing. Compare against the displayed lobby ping separately.
 
-### UT transmit diagnostics
+### Route reporting for Outtrigger US
 
-The UT broadband diagnostic uses v4 OPEN, CLOSE and replies. DATA requests use marker 5 with the same 16-bit byte count and a 16-byte trailer following the padded payload. Old firmware will reject these requests. The Pico removes the trailer before Ethernet reassembly. The four big-endian words stay fixed across retries. They contain TX submission ticks, busy wait ticks, RX dispatch ticks and a packed queue snapshot (depth in bits 31–24, first waiting frame length in 23–8, rejected driver sends in 7–0). The source clock is UT's descending TMU0. One tick represents 1.28 microseconds. Zero duration samples are omitted. Rejections are measured modulo 256 per snapshot.
+An optional 12-byte Ethernet OPEN uses byte 11 = 8 with zero sequence and payload. The Pico samples the selected route when it opens that BBA session. It replies with 8 for DCNet or 4 for local routing and caches the reply for retries. Both use v4 DATA and CLOSE. Ordinary v4 OPEN still gets 4 on either route. After 12 unanswered polls the Outtrigger driver starts a fresh v4 OPEN with a new session ID and the stock retry count.
+
+On US v1.003 the caller at 0x0c111426 passes three attempts. Only the Discover state at 0x0c128388 reads the pointer at 0x0c128470. The patch points that load at a resident word set to six on a matching DCNet OPEN reply and three otherwise. The 3000 ms interval, Offer handling, DHCP Request and lease renewal stay in the game. Changing routes between sessions requires a new OPEN.
+
+### Broadband transmit diagnostics
+
+The TX4 builds for Unreal Tournament, Quake III and Bomberman Online use v4 OPEN, CLOSE and replies. DATA requests use marker 5 with the same 16-bit byte count and a 16-byte trailer following the padded payload. Old firmware will reject these requests. The Pico removes the trailer before Ethernet reassembly. The four big-endian words stay fixed across retries. They contain TX submission ticks, busy wait ticks, RX dispatch ticks and a packed queue snapshot (depth in bits 31–24, paired upload flag in bit 23, partial final record in bit 22, extra records beyond two in bits 21–20, bit 19 reserved, first waiting frame length in 18–8, rejected driver sends in 7–0). The source clock is the game's descending TMU0. The firmware uses UT's scale of 1.28 microseconds per tick. Check the timer configuration before comparing absolute values across games. Zero duration samples are omitted. Rejections are measured modulo 256 per snapshot.
 
 UT_DC_US summarizes accepted requests about every two seconds. The three time fields give sample count/mean/maximum in microseconds. submit measures acceptance by the patched transmit driver to first inclusion in the Maple list. busy times the first frame queued behind a pinned TX until the driver accepts that waiting frame. It cannot time later frames in a deeper backlog. rx measures entry into reply processing to the last complete Ethernet frame's handoff to the stock driver in that transaction. It excludes the time for DMA itself.
 
-tx_polls counts nonempty uploads, including continuations. queued_polls counts samples with a nonempty stock queue. depth_max is the peak number waiting, excluding the active frame. fit counts nonempty uploads with room for the entire next queued frame and its two-byte length. Compare fit to tx_polls during sustained gameplay. This is an opportunity estimate, not a measurement of savings. No queued packets are removed or batched. rejects counts refusals by the patched send callback, not packet loss or stock queue overflow.
+tx_polls counts nonempty uploads, including continuations. queued_polls counts samples with a nonempty stock queue. depth_max is the peak number waiting, excluding the active frame. fit counts nonempty uploads with room for the entire next queued frame and its two-byte length. TX4 packs up to four Ethernet records into one 512-byte upload. It never waits for more data or starts another poll. A single frame stays in the stock buffer. Before asking the stock driver to release a descriptor, TX4 copies its bytes into the existing staging area. The last descriptor stays pinned. A record can continue on the next poll. Retries reuse exactly the same bytes.
+
+paired counts uploads containing at least two records. batch gives three counts separated by slashes, in order of three-record uploads, four-record uploads and uploads ending in a partial record. The last count can overlap either of the first two. A partial second record counts toward paired but does not qualify for fit. Counts include accepted transactions once across retries. rejects counts refusals by the patched send callback, not packet loss or stock queue overflow.
+
+
+### Comparing broadband runs
+
+Use one log per run, or select a single game with the optional time limits. Use the same server and map. Compare lobby and gameplay separately.
+
+```sh
+python tools/bba_stats.py baseline.log trial.log
+python tools/bba_stats.py trial.log --start 2026-01-01T14:30 --until 2026-01-01T14:35
+```
+
+The summary weights window means by sample count. It cannot recover individual packet percentiles from the log. Compare the game's own ping separately. A combined upload saves bus space but may still need another poll to complete its last frame.
+
+SERVICE_US reports the longest observed service time in microseconds for each part of the adapter loop. net includes network callbacks. dc_net is the subset measured while a DCNow connection was present, so it can include unrelated work. vpn includes link checks, game handles game traffic, dc runs the DCNow scheduler, aux covers background services, log sends diagnostics and panel updates the screen. slow counts phases lasting at least one millisecond. These maxima can occur in different iterations.
+
+Run `python3 tests/test_ut_dma.py` from the repository root on Linux with GCC. This feeds the actual list builder into the adapter transaction handler with simulated registers and a synthetic game queue. It tests both byte orders at batch limits one through four. Extra polls measure the wait from the first eligible poll to acceptance of the last byte of a frame. The duplex cases generate independent traffic in each direction. The pressure cases drop acknowledgements and periodically withhold list space or skip a completion. They stress recovery and do not predict ordinary loss rates.
+
+
+### Identifying the patch under test
+
+The server fingerprints the immutable GET3 offer. The Pico independently hashes the selected .m2w file from byte zero through its declared length, excluding transfer padding. Both use SHA-256 of the complete file, including the label. The short build ID is the first 12 hex digits. A disc ID identifies the game image and the catalog revision identifies the whitelist. Neither identifies a package build.
+
+Use `--package-dir PATH` with `--patches` to switch only the server's package directory. This replaces the package search folder for that process. The pairing key, whitelist and OTA directory stay the same. It does not copy or modify any package. Treat executable packages as trusted software.
+
+The server logs `stage=offered` on the initial request. With reporting firmware, `PATCH_BUILD` includes the source (server, sd or flash), build, disc prefix, stage, session and label. Standalone debug servers can read these reports without serving patches. `last_offer` compares the reported hash with the last offer for a matching disc prefix when available. A mismatch can indicate an override or cached build.
+
+| Stage | Evidence |
+| --- | --- |
+| preview | The loader requested the first page. A user can still opt out. Single-page packages cannot be distinguished from previews. |
+| transfer | The Pico supplied all pages of a multi-page package in sequence. Delivery and successful application are not guaranteed. |
+| session | A new Maple network session is active after the transfer. Use this for test correlation. It does not confirm individual hooks or server login. |
+| idle | The associated session ended. A redial can start a new session using the same package. |
+
+The Pico repeats the snapshot approximately every ten seconds in existing debug datagrams. A fresh loader ticket resets it. No additional gameplay polls are required. The feature covers developer packages, not built-in fallback patches or games booted normally. An unavailable digest is reported as unknown. Earlier firmware supports only the server-side offer log.

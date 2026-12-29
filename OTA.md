@@ -19,4 +19,4 @@ python ota_service.py firmware/Maple2WiFi.uf2
 
 4. Keep the adapter powered and leave the server running. Wait for the adapter to restart and reconnect before launching a game. If debug logging is enabled, look for `OTA_CONFIRMED` in the server window. A queued request alone does not confirm installation.
 
-This updates Maple2WiFi only. [Pico2Maple updates](DUAL-BOOT.md) use the adapter's settings page. New game patches can be installed without updating either firmware.
+This updates Maple2WiFi only. [Pico2Maple updates](DUAL-BOOT.md) use the adapter's settings page. Replace [game patches](patches/packages/README.md) separately on the SD card or server. When a driver requires a newer transport, update the adapter first.

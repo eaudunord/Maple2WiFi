@@ -139,18 +139,23 @@ static void __not_in_flash_func(bus_loop)(void){
 #ifdef M2W_USB_ETH
 #include "asix.h"
 #endif
+#define M2W_DCNET_REGIONS
 #include "direct.h"
 #ifdef M2W_UPDATE
 #include "catalog_net.h"
+#include "redirect_update.h"
 #endif
 #include "lan.h"
 #include "upnp.h"
+#include "wan_lookup.h"
+#include "port_plan.h"
 
 #include "display.h"
 #include "status.h"
 #include "sd_import.h"
 #ifdef M2W_OTA
 #include "ota.h"
+#include "redirect_https.h"
 #endif
 
 // Keep polling lwIP during association so timeouts, teardown and pending
@@ -224,6 +229,8 @@ int main(void){
 #endif
     repository_paired=sd_paired(&settings.secret);
     if(repository_paired)cache_restore();
+    rule_restore();
+    if(rule_generation)rule_source="flash";
     panel_message(profile_card?"SD SETTINGS":"PICO SETTINGS","STARTING NETWORK");
     pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
     copy_from_card();
@@ -263,6 +270,7 @@ int main(void){
     }
 #endif
     resolver=ip;
+    gamespy_enabled=!settings.gamespy_off;
     memcpy(&afo_server.addr,settings.afo,4);
     if(settings.debug)memcpy(&dbg.host.addr,settings.debug_ip,4);
 #ifdef M2W_TIMING
@@ -275,6 +283,18 @@ int main(void){
     setup_initial(sta);
     int prev=-1;
     for(;;){
+#ifdef M2W_TIMING
+        bool sample=active && timing_enabled;
+        uint32_t mark=sample?time_us_32():0;
+        bool dc_live=false;
+#ifdef MAPLE_DCNOW
+        dc_live=dc.pcb!=NULL && !dc.parked;
+#endif
+#define MEASURE(phase) do { if(sample){uint32_t stop=time_us_32(); \
+        service_sample(phase,mark,stop,dc_live);mark=stop;} }while(0)
+#else
+#define MEASURE(phase) ((void)0)
+#endif
         cyw43_arch_poll();
 #ifdef M2W_USB_ETH
         if(wired){
@@ -284,6 +304,7 @@ int main(void){
             else netif_set_link_down(sta);
         }
 #endif
+        MEASURE(S_NET);
         uint32_t now=time_us_32();
         lan_poll(sta);
         int status;
@@ -303,13 +324,14 @@ int main(void){
         if(game_collision)wifi=false;
 #endif
 #ifdef M2W_VPN
-        vpn_poll(sta,wifi);
+        vpn_poll(sta,wifi && !dcnet_enabled);
         now=time_us_32();
 #endif
+        MEASURE(S_VPN);
         unsigned id=requested_session(now);
         bool game_online=wifi;
 #ifdef M2W_SPLIT
-        game_online=wifi && game_live();
+        game_online=wifi && (dcnet_enabled || game_live());
 #ifdef M2W_BBA
         // A BBA can supply its own static address even if .98 is busy.
         // Keep Maple alive during ACD. game_forward still requires game_live().
@@ -320,28 +342,71 @@ int main(void){
 #endif
 #endif
         if(!game_online && active)disconnect_session(active);
+        if(dcnet_enabled)region_poll(wifi,modem_idle?0:id,netif_ip4_addr(sta));
         direct_poll(game_online?id:0,now);
+        MEASURE(S_GAME);
 #ifdef MAPLE_DCNOW
-        dc_poll(wifi,game_online && game_live() && id==active && network_up?id:0);
+        if(dc_enabled){
+            // Use menu and loading time for SNTP. Once a session starts,
+            // dc_poll owns the deadline and never retries during gameplay.
+            if(!dc.session && (!dc_clock || dc.syncing))
+                dc_sync_clock(wifi && !dcnet_enabled);
+            // Check session changes immediately, but avoid reading six ring
+            // counters on every spin. Ring progress survives between samples.
+            static uint32_t dc_sample;
+            // Keep the prepared socket across CONNECT, PPP and BBA address
+            // selection. Only dc_traffic() permits an actual presence POST.
+            unsigned presence=game_online && id==active && id==dc.gate &&
+                (waiting_connect || dialing || (peer && !dead && !hanging_up) || network_up)?id:0;
+            if(presence!=dc.session || (presence && now-dc_sample>=10000u)){
+                dc_sample=now;
+                bool queued=flow_count || used(&up) || used(&down)
+#if defined(M2W_SPLIT) && defined(M2W_BBA)
+                    || bba_held
 #endif
-        if(lan.mode==LAN_UPNP)ig_poll(sta,game_online && id && id==active && network_up && afo_active
-#ifdef M2W_SPLIT
-                                          && game_live()
+#ifdef M2W_VPN
+                    || vpn.count || (vpn.busy && !vpn.ready)
 #endif
-                                          );
+#ifdef M2W_USB_ETH
+                    || (wired && ax.queued)
+#endif
+                    ;
+                dc_poll(wifi,presence,up.tail,down.head,queued);
+            }
+        }
+#endif
+        MEASURE(S_DC);
+        static uint32_t last_plan;
+        unsigned live=!dcnet_enabled && game_online && id && id==active && network_up && game_live()?id:0;
+        if(live!=plan.session || (live && now-last_plan>=10000u)){
+            last_plan=now;
+            plan_poll(sta,live,lan.mode==LAN_UPNP);
+        }
 #ifdef M2W_UPDATE
         update_poll(sta,wifi);
+        rules_poll(sta,wifi);
 #ifdef M2W_OTA
         ota_poll(sta,wifi);
+        if(fetch.running || (!loader_seen && !active))rule_https_poll(wifi);
 #endif
 #endif
+        MEASURE(S_AUX);
         if(wifi)dbg_poll(sta);
-        int led=wifi && (network_up || ((now>>(active?17:19))&1));
+        MEASURE(S_LOG);
+        int led=wifi && (network_up || tunnel.state==T_DATA || ((now>>(active?17:19))&1));
 #ifdef M2W_OTA
         if(!ota.size)
 #endif
-        panel_poll(now,status,id);
-        if(!loader_seen && !ota.trial && !ota.size && !ota.waiting)setup_idle(sta);
+        panel_poll(time_us_32(),status,id);
+        // Waiting for an idle OTA offer is routine. Only an accepted image
+        // or trial boot should interrupt a front-button gesture.
+        if(!ota.trial && !ota.size && !setup_busy())setup_idle(sta);
+        else if(held.down || held.prompt || held.first){
+            held=(setup_hold){0};setup_seconds=dcnet_prompt=0;
+            setup_switch_armed=false;
+        }
         if(prev!=led){cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,led);prev=led;}
+        MEASURE(S_PANEL);
+#undef MEASURE
     }
 }

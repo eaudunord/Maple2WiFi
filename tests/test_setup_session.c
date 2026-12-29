@@ -25,13 +25,20 @@ static struct netif ax,*current;
 #define WEB_WIRED wired
 static int wired,loader_seen,recovery,ip_conflict,setup_blank,setup_flag,panel_addr=1;
 static struct {int trial;} ota;
+static unsigned setup_stamp,ota_maple_us,web_open,dismissed;
+enum {IDLE,REQUESTED,VERIFIED,REJECTED,PKG_REQUEST,PKG_READY};
+static unsigned active,desired,update_state,package_state,modem_idle,up;
+static unsigned used(const unsigned *p){return *p;}
+static struct {int running;} updater;
+static int setup_busy(void);
+static void loader_request(void){loader_seen=1;desired=1;ota_maple_us++;}
 static struct hw {unsigned ctrl;} hw,*watchdog_hw=&hw;
 typedef struct {int mode;} lan_settings;
 static lan_settings lan;
 static sd_settings settings;
 static int event,stage,ap_count,listener_count,button_reads,dhcp_fails;
 static int setup_button(void){button_reads++;return event;}
-static int web_cancel(void){return loader_seen || recovery;}
+static int web_cancel(void){return setup_busy() || recovery || dismissed;}
 static void panel_message(const char *a,const char *b){}
 static void format_mac(const uint8_t *p){}
 static void netif_set_default(struct netif *n){current=n;}
@@ -46,26 +53,27 @@ static int cyw43_arch_wifi_connect_async(const char *s,const char *p,int a){
     dhcp_start(cyw43_state.netif);return 0;
 }
 static int web_ready(struct netif *n,unsigned limit){
-    if(stage==1)loader_seen=1;
+    if(stage==1)loader_request();
     return !dhcp_fails;
 }
 static unsigned web_start_ap(void){
     ap_count++;
     web->net=&cyw43_state.netif[1];
-    if(stage==2 || stage==1)loader_seen=1;
-    if(stage==3)loader_seen=1;
+    if(stage==2 || stage==1)loader_request();
+    if(stage==3)loader_request();
     return WEB_JOIN;
 }
 static unsigned web_serve(unsigned mode,const char *s,const char *p){
     web->mode=mode;listener_count++;
+    if(stage==5){dismissed=1;return WEB_SAVE;}
     if(stage==3){
-        loader_seen=1;return WEB_SAVE;
+        loader_request();return WEB_SAVE;
     }
     return WEB_SAVE;
 }
 static int web_static(void){
     lan.mode=1;
-    if(stage==4)loader_seen=1;
+    if(stage==4)loader_request();
     return 1;
 }
 static const char *upload_commit(void){abort();}
@@ -80,7 +88,7 @@ int main(void){
         for(int mode=WEB_AP;mode<=WEB_LAN;mode++){
             for(stage=1;stage<=4;stage++){
                 if(stage==2 && mode==WEB_LAN)continue;
-                loader_seen=0;listener_count=ap_count=0;
+                desired=loader_seen=0;listener_count=ap_count=0;
                 setup_flag=mode;
                 strcpy(settings.secret.ssid,"original");
                 struct netif *n=wired?&ax:cyw43_state.netif;
@@ -92,15 +100,26 @@ int main(void){
                 setup_initial(n);assert(listener_count==count);
             }
         }
-        loader_seen=0;setup_flag=0;setup_blank=1;stage=3;
+        desired=loader_seen=0;setup_flag=0;setup_blank=1;stage=3;
         listener_count=ap_count=0;settings.secret.ssid[0]=0;lan.mode=0;
         struct netif *n=wired?&ax:cyw43_state.netif;
         setup_initial(n);
         assert(loader_seen && ap_count==!wired && listener_count==wired);
-        loader_seen=0;dhcp_fails=1;stage=2;ap_count=0;event=10;
+        desired=loader_seen=0;dhcp_fails=1;stage=2;ap_count=0;event=10;
         setup_idle(n);
         assert(loader_seen && ap_count==1 && button_reads>0);
         dhcp_fails=0;
+        // Completed catalog work and prior loader contact cannot lock setup.
+        desired=0;update_state=VERIFIED;package_state=PKG_READY;
+        strcpy(settings.secret.ssid,"original");stage=5;event=3;
+        int before=listener_count;
+        setup_idle(n);
+        assert(loader_seen && dismissed && !web_open && listener_count==before+1);
+        active=1;setup_idle(n);assert(listener_count==before+1);
+        desired=active;modem_idle=1;setup_idle(n);assert(listener_count==before+2 && !web);
+        up=1;assert(setup_busy());up=0;desired++;assert(setup_busy());
+        desired=active=modem_idle=0;setup_idle(n);assert(listener_count==before+3 && !web);
+        update_state=IDLE;package_state=0;
     }
     puts("Loader interrupts DHCP, AP, LAN, and static probe without saving or rebooting");
 }

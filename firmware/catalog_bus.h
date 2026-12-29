@@ -19,6 +19,9 @@ static uint8_t banks[2][BUNDLE_SIZE], scan_record[40];
 // A developer request borrows the inactive bank until the next catalog refresh.
 enum { PKG_IDLE, PKG_REQUEST, PKG_READY, PKG_MISS };
 static atomic_uint package_state;
+// Only core 1 changes the page cursor. A header read alone is a preview.
+static unsigned package_cursor;
+static atomic_uint package_progress;
 static uint8_t package_id[32];
 static unsigned current, cached_bundle, ticket, result;
 // Core 1 publishes complete records. Core 0 formats them off the Maple path.
@@ -66,6 +69,7 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
     memcpy(r+8,q+12,4);
     if(op==10 && size==52){
         if(scan_pending)return NULL;
+        package_progress=0;
         memcpy(scan_record,q+12,40);
         trace_frames=0;trace_bad=0;trace_last=0;
         tracing=1;scan_pending=1;
@@ -88,6 +92,11 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
         unsigned off=(op-257)*192;
         r[13]=op>>8;r[14]=op;r[15]=1;
         memcpy(r+16,banks[current^1]+off,BUNDLE_SIZE-off<192?BUNDLE_SIZE-off:192);
+        if(off==package_cursor){
+            package_cursor+=192;
+            if(!off)package_progress=1;
+            else if(package_cursor>=little(banks[current^1]+8))package_progress=2;
+        }
         return r;
     }
     // Page 11 starts RES1. The loader uses its original ticket throughout.
@@ -100,6 +109,8 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
     }
     if(!op && token!=ticket && update_state==IDLE){
         if(package_state==PKG_REQUEST)return NULL;
+        package_cursor=0;
+        package_progress=0;
         package_state=PKG_IDLE;
         tracing=0;
         result=0;ticket=token;update_state=REQUESTED;
@@ -109,6 +120,7 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
     if(!op)memcpy(r+16,"MWP1",4);
     if(op>=11){
         if(!cached_bundle || !result)return NULL;
+        package_progress=0;
         unsigned pos=RES_BASE+(op-11)*192;
         unsigned n=BUNDLE_SIZE-pos;
         memcpy(r+16,banks[current]+pos,n<192?n:192);

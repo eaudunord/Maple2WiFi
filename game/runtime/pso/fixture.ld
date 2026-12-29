@@ -1,4 +1,4 @@
-delta = DEFINED(pal) ? 0xcf40 : 0;
+delta = DEFINED(pal) ? 0xcf40 : DEFINED(jp) ? 0x29c0 : 0;
 SECTIONS {
     .install (0x8c3dba74 - delta) : { driver.o(.install) }
     .aux (0x8c3dbc2c - delta) : { driver.o(.aux) }

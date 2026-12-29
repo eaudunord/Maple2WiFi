@@ -51,7 +51,12 @@ static bool tuh_vid_pid_get(int dev,uint16_t *v,uint16_t *p){*v=0xb95;*p=pid;ret
 static bool tuh_mounted(int dev){return true;}
 static bool tuh_edpt_open(int dev,const tusb_desc_endpoint_t *ep){return true;}
 static void usbh_driver_set_config_complete(int dev,int itf){}
-static bool usbh_edpt_xfer(int dev,int ep,uint8_t *buf,int n){return true;}
+static unsigned submits;
+static bool refuse;
+static bool usbh_edpt_xfer(int dev,int ep,uint8_t *buf,int n){
+    if(!(ep&128)){submits++;if(refuse)return false;}
+    return true;
+}
 static bool tuh_descriptor_get_device(int dev,uint8_t *buf,int n,void (*cb)(tuh_xfer_t*),int u){
     buf[12]=rev;buf[13]=rev>>8;cb(&(tuh_xfer_t){.actual_len=n});return true;
 }
@@ -95,7 +100,9 @@ static void run(unsigned product,unsigned ver,unsigned generation){
     assert(ax.link && enabled && !ax.failed && !memcmp(mac,ax.mac,6));
     wired=true;ax_init_net(&ax_net);ax_net.input=input;received=0;
     struct pbuf frame={.tot_len=60,.payload={0x42}};
+    submits=0;
     for(unsigned i=0;i<AX_QUEUE;i++)assert(ax_send(&ax_net,&frame)==ERR_OK);
+    assert(ax.tx && submits==1);
     assert(ax_send(&ax_net,&frame)==ERR_MEM);
     advance(1);assert(ax.rx && ax.tx);
     unsigned len=ax.size[0];uint8_t *b=ax.output[0];
@@ -116,6 +123,13 @@ static void run(unsigned product,unsigned ver,unsigned generation){
     }
     assert(received==1 && packet.payload[0]==0x42 && packet.tot_len==60);
     ax_done(1,ax.out,0,len);assert(ax.queued==AX_QUEUE-1);
+    assert(ax.tx && submits==2 && ax.head==1);
+    refuse=true;
+    ax_done(1,ax.out,0,len);
+    assert(!ax.tx && submits==3 && ax.queued==AX_QUEUE-2 && ax.head==2);
+    refuse=false;
+    ax_tick();
+    assert(ax.tx && submits==4 && ax.queued==AX_QUEUE-2 && ax.head==2);
     cable=false;advance(200);assert(!ax.link && ax_send(&ax_net,&frame)==ERR_IF);
     cable=true;advance(200);assert(ax.link);
     ax_close(1);assert(!ax.link && ax.removed);

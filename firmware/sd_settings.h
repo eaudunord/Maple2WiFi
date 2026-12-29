@@ -24,7 +24,7 @@ typedef struct {
     uint8_t lan,ip[4],mask[4],gw[4],dns[4],afo[4];
     uint8_t debug,patch,ota,debug_ip[4],patch_ip[4];
     unsigned profiles;
-    uint8_t bba_force;
+    uint8_t bba_force,gamespy_off;
 } sd_settings;
 typedef struct {
     uint8_t magic[4],generation[4],nonce[12],cipher[sizeof(sd_secrets)],tag[16];
@@ -77,10 +77,10 @@ static int sd_paired(const sd_secrets *s){
 // Values after '=' are literal, including spaces or '#'. Mask with a run of '@'.
 static int sd_parse(char *text,unsigned len,sd_settings *cfg,int *dirty){
     static const char *const names[]={"ssid","password","pairing_key","network","address",
-        "netmask","gateway","dns","afo","debug","debug_host","patches","patch_host","ota","vpn_profiles","wired_only","bba_force","dcnow","dcnow_name","dcnow_email_hash"};
+        "netmask","gateway","dns","afo","debug","debug_host","patches","patch_host","ota","vpn_profiles","wired_only","bba_force","dcnow","dcnow_name","dcnow_email_hash","gamespy_fix"};
     unsigned seen=0;
     *dirty=0;
-    cfg->bba_force=0;
+    cfg->bba_force=cfg->gamespy_off=0;
     memset(&cfg->presence,0,sizeof cfg->presence);
     if(memchr(text,0,len))return 0;
     for(unsigned pos=0;pos<len;){
@@ -92,8 +92,8 @@ static int sd_parse(char *text,unsigned len,sd_settings *cfg,int *dirty){
         char *eq=memchr(line,'=',count);
         if(!eq)return 0;
         unsigned i=0;
-        for(;i<20;i++)if(strlen(names[i])==(size_t)(eq-line) && !memcmp(names[i],line,eq-line))break;
-        if(i==20 || (seen&(1u<<i)))return 0;
+        for(;i<21;i++)if(strlen(names[i])==(size_t)(eq-line) && !memcmp(names[i],line,eq-line))break;
+        if(i==21 || (seen&(1u<<i)))return 0;
         seen|=1u<<i;
         char val[66]={0};
         unsigned n=(unsigned)(text+end-eq-1);
@@ -127,6 +127,9 @@ static int sd_parse(char *text,unsigned len,sd_settings *cfg,int *dirty){
         }else if(i==9 || i==11 || i==13){
             if(n!=1 || (val[0]!='0' && val[0]!='1'))return 0;
             *(i==9?&cfg->debug:i==11?&cfg->patch:&cfg->ota)=val[0]-'0';
+        }else if(i==20){
+            if(n!=1 || (val[0]!='0' && val[0]!='1'))return 0;
+            cfg->gamespy_off=val[0]=='0';
         }else if(i>=17){
             if(i==17){
                 if(n!=1 || (val[0]!='0' && val[0]!='1'))return 0;

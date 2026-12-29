@@ -11,6 +11,9 @@ The project owner directed development and tested games on original hardware. Ch
 - Marcus Comstedt's [Maple bus](https://mc.pp.se/dc/maplebus.html) and [wire protocol](https://mc.pp.se/dc/maplewire.html) notes describe the Dreamcast hardware.
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk), [lwIP](https://github.com/lwip-tcpip/lwip) and the SDK's CYW43 driver provide the platform and networking libraries.
 - [DreamSDK](https://www.dreamsdk.org/) provides a compatible SH-4 toolchain.
+- [KallistiOS](https://github.com/KallistiOS/KallistiOS) provides the Dreamcast loader runtime and boot utilities.
+- The settings page uses a subset of Odibee Sans. The [SIL Open Font License and copyright notice](OdibeeSans-OFL.txt) accompany the firmware.
+- The DCNet implementation uses the [DreamPi DCNet client](https://github.com/scrivanidc/dreampi_custom_scripts/tree/main/DCNET_V2) and [Flycast transport](https://github.com/flyinghead/flycast/blob/master/core/network/dcnet.cpp) as protocol references.
 - [DC-PicoLink](https://github.com/blaskkaffe/DC-PicoLink/tree/1977271) by blaskkaffe and contributors supplies the [VPN client and packet filters](firmware/vendor/dc-picolink/LICENSE). The client uses the configured CA, TLS authentication and server certificate purpose. It does not check certificate dates or match a server hostname. Use only profiles from a trusted game network.
 - [Dreamcast Live](https://dreamcastlive.net/connection-guide/) documents community DNS settings for US Quake III.
 

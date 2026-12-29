@@ -14,9 +14,6 @@ static unsigned profile_count=LWIP_ARRAYSIZE(vpn_profiles);
 #include "pico/rand.h"
 #endif
 
-static const ipf_dnat_t vpn_rules={
-    .n=1,.r={{0xac111202u,0x92b987b3u,9500,IP_PROTO_TCP}}
-};
 static struct {
     ovpn_conf_t config;
     ovpn_t *client;
@@ -31,6 +28,21 @@ static struct {
     char display[16];
 } vpn;
 
+static unsigned vpn_game_session;
+// Display only. A game can change lobbies without hanging up PPP. Follow
+// successful sends on the actual route, including compatibility redirects.
+static void panel_game_send(bool via_vpn,unsigned proto,const uint8_t *seg,unsigned len){
+    if(proto!=IP_PROTO_TCP && proto!=IP_PROTO_UDP)return;
+    unsigned port=seg[2]*256u+seg[3];
+    if(port==53 || (proto==IP_PROTO_UDP && (port==67 || port==123)))return;
+    if(proto==IP_PROTO_TCP){
+        unsigned header=(seg[12]>>4)*4u,flags=seg[13];
+        // Late ACKs and teardown from the previous lobby must not flip it back.
+        if(header<20 || header>len || (flags&(TCP_FIN|TCP_RST)) ||
+           (!(flags&TCP_SYN) && len==header))return;
+    }
+    vpn_game_session=via_vpn?active:0;
+}
 static bool vpn_route(const ovpn_info_t *info,uint32_t address){
     if(info->mask && !((address^info->ip)&info->mask))return true;
     for(int i=0;i<info->nroute;i++){
@@ -55,7 +67,17 @@ static void vpn_receive_ip(void *ctx,const uint8_t *data,size_t n){
        !vpn_route(ovpn_info(vpn.client),ipf__get32(data+12))){vpn.drops++;return;}
     uint8_t ip[1500];
     memcpy(ip,data,n);
-    ipf__dnat(&vpn.filter,ip,h,n,false);
+    if(ip[9]==6 || ip[9]==17){
+        uint8_t *seg=ip+h;
+        unsigned sport=seg[0]*256u+seg[1],dport=seg[2]*256u+seg[3];
+        uint32_t src;
+        memcpy(&src,ip+12,4);
+        uint32_t original=compat_tuple(false,src,dport,sport,ip[9],0);
+        if(original!=src){
+            memcpy(ip+12,&original,4);
+            ipf__fix_sums(ip,h,seg,n-h,ip[9]==6?16:6);
+        }
+    }
     ip_addr_t source;
     memcpy(&source,ip+12,4);
     struct pbuf *p=pbuf_alloc(PBUF_IP,n-h,PBUF_RAM);
@@ -86,15 +108,22 @@ static bool vpn_outbound(struct pbuf *p){
             vpn.drops++;return true;
         }
     }
-    if(ipf__dnat(&vpn.filter,ip,h,n,true)){
-        ip_addr_t remote;
-        memcpy(&remote,ip+16,4);
-        if(ip[h+13]&2)dbg_event("VPN_DNAT",&remote,9500,0,0,n,0);
+    uint32_t original,target=0;
+    memcpy(&original,ip+16,4);
+    unsigned port=ip[h+2]*256u+ip[h+3];
+    if(ip[9]==6 || ip[9]==17)target=redirect_to(original,port,ip[9]);
+    if(!vpn_route(ovpn_info(vpn.client),lwip_ntohl(target?target:original)))return false;
+    bool fixed=ip[9]==IP_PROTO_TCP && gamespy_syn(ip+h,n-h);
+    if(target){
+        compat_tuple(true,original,ip[h]*256u+ip[h+1],port,ip[9],target);
+        memcpy(ip+16,&target,4);
     }
-    if(!vpn_route(ovpn_info(vpn.client),ipf__get32(ip+16)))return false;
+    if(target || fixed)ipf__fix_sums(ip,h,ip+h,n-h,ip[9]==6?16:6);
     if(ovpn_send_ip(vpn.client,ip,n,sys_now())==0){
         vpn.tx++;
+        panel_game_send(true,ip[9],ip+h,n-h);
 #ifdef MAPLE_DCNOW
+        if(ip[9]==IP_PROTO_TCP || ip[9]==IP_PROTO_UDP)dc_traffic(active);
         if(dc_enabled && ip[9]==IP_PROTO_UDP && ip[h+2]==0 && ip[h+3]==53 &&
            ip[h+4]*256u+ip[h+5]==n-h)dc_query(ip+h+8,n-h-8);
 #endif

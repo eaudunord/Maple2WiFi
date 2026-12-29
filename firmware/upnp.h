@@ -1,4 +1,4 @@
-// Small, asynchronous UPnP IGD client for AFO. No wildcard ports, permanent
+// Small, asynchronous UPnP IGD client for the active game. No wildcard ports, permanent
 // mappings, deletes, or redirects. Only use HTTP on the DHCP gateway itself.
 #pragma once
 #include <stdio.h>
@@ -22,14 +22,14 @@ static struct {
     bool found,done,error,ours;
 } ig;
 
+static unsigned ig_port=7980;
+static const char *ig_protocol="UDP";
 static const char *igd_status(void){
-    switch(ig.phase){
-    case IG_MAPPED:return "UPNP 7980 OK";
-    case IG_EXISTING:return "PORT ALREADY SET";
-    case IG_CONFLICT:return "PORT CONFLICT 7980";
-    case IG_MANUAL:return "MANUAL UDP 7980";
-    default:return "UPNP CHECKING 7980";
-    }
+    static char text[32];
+    const char *label=ig.phase==IG_MAPPED?"OK":ig.phase==IG_EXISTING?"SET":
+        ig.phase==IG_CONFLICT?"CONFLICT":ig.phase==IG_MANUAL?"MANUAL":"CHECK";
+    snprintf(text,sizeof text,"%s %s %u",label,ig_protocol,ig_port);
+    return text;
 }
 
 static bool ig_url(const char *url){
@@ -171,15 +171,15 @@ static bool ig_request(void){
         const char *action=add?"AddPortMapping":"GetSpecificPortMappingEntry";
         char extra[384]="";
         if(add)snprintf(extra,sizeof(extra),
-            "<NewInternalPort>7980</NewInternalPort><NewInternalClient>%s</NewInternalClient>"
+            "<NewInternalPort>%u</NewInternalPort><NewInternalClient>%s</NewInternalClient>"
             "<NewEnabled>1</NewEnabled><NewPortMappingDescription>%s</NewPortMappingDescription>"
-            "<NewLeaseDuration>600</NewLeaseDuration>",ig.address,ig.owner);
+            "<NewLeaseDuration>600</NewLeaseDuration>",ig_port,ig.address,ig.owner);
         int len=snprintf(ig.body,sizeof(ig.body),
             "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
             "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>"
             "<u:%s xmlns:u=\"%s\"><NewRemoteHost></NewRemoteHost>"
-            "<NewExternalPort>7980</NewExternalPort><NewProtocol>UDP</NewProtocol>"
-            "%s</u:%s></s:Body></s:Envelope>",action,ig.service,extra,action);
+            "<NewExternalPort>%u</NewExternalPort><NewProtocol>%s</NewProtocol>"
+            "%s</u:%s></s:Body></s:Envelope>",action,ig.service,ig_port,ig_protocol,extra,action);
         if(len<=0 || (size_t)len>=sizeof(ig.body))return false;
         n=snprintf(ig.request,sizeof(ig.request),
             "POST %s HTTP/1.0\r\nHost: %s:%u\r\nContent-Type: text/xml; charset=\"utf-8\"\r\n"
@@ -239,7 +239,8 @@ static void ig_result(void){
        !ig_field(body,"NewInternalClient",client,sizeof(client)) ||
        !ig_field(body,"NewInternalPort",port,sizeof(port)) ||
        !ig_field(body,"NewEnabled",enabled,sizeof(enabled)))goto manual;
-    if(strcmp(client,ig.address) || strcmp(port,"7980") || strcmp(enabled,"1")){
+    char expected[8];snprintf(expected,sizeof expected,"%u",ig_port);
+    if(strcmp(client,ig.address) || strcmp(port,expected) || strcmp(enabled,"1")){
         ig_enter(IG_CONFLICT,0);return;
     }
     if(!ig.ours || !ig_field(body,"NewPortMappingDescription",description,sizeof(description)) ||

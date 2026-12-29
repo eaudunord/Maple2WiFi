@@ -31,9 +31,9 @@ static const uint8_t glyphs[][5]={
     {3,4,120,4,3},{97,81,73,69,67},
     {124,4,56,4,120},{32,84,84,84,120},{252,20,20,20,8},{0,65,127,64,0},
     {56,84,84,84,24},{60,64,48,64,60},{0,68,125,64,0},{8,126,9,1,2},
-    {0,96,96,0,0},{8,8,8,8,8},{0,54,54,0,0},{0}
+    {0,96,96,0,0},{8,8,8,8,8},{0,54,54,0,0},{2,1,81,9,6},{0}
 };
-static const char alphabet[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZmaplewif.-: ";
+static const char alphabet[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZmaplewif.-:? ";
 _Static_assert(sizeof(glyphs)/5==sizeof(alphabet)-1,"font table mismatch");
 static uint8_t screen[8][128],shown[8][128];
 static char panel_mac[18];
@@ -55,52 +55,43 @@ static void label(unsigned page,unsigned x,const char *s){
         x+=6;
     }
 }
-// Large 3x7 digits leave room for all 15 characters of a dotted IPv4 address.
-static void address_text(const char *ip){
-    static const uint8_t digits[][3]={
-        {127,65,127},{66,127,64},{121,73,79},{73,73,127},{15,8,127},
-        {79,73,121},{127,73,121},{1,1,127},{127,73,127},{79,73,127},{0,96,0}
-    };
-    unsigned x=(128-8*strlen(ip))/2+1;
-    for(;*ip && x+6<=128;ip++,x+=8){
-        unsigned d=*ip=='.'?10:(unsigned)(*ip-'0');
-        if(d>10)return;
-        for(unsigned j=0;j<3;j++){
-            uint16_t bits=0;
-            for(unsigned k=0;k<7;k++)if(digits[d][j]&(1u<<k))bits|=3u<<(2*k+2);
-            screen[1][x+2*j]=screen[1][x+2*j+1]=bits;
-            screen[2][x+2*j]=screen[2][x+2*j+1]=bits>>8;
-        }
+static void panel_center(unsigned row,const char *s){
+    size_t n=strlen(s);
+    label(row,n>=21?1:(128-6*n)/2,s);
+}
+static void panel_header(void){
+    pending=true;
+    memset(screen,0,sizeof screen);
+    label(0,1,"Maple2WiFi");
+#ifdef M2W_USB_ETH
+    if(wired)label(0,99,"ETH");
+    else
+#endif
+    label(0,93,"WI-FI");
+    for(unsigned i=87;i<128;i++)screen[0][i]^=255;
+    memset(screen[1],8,128);memset(screen[4],8,128);
+}
+// Expand the five-column glyphs vertically. Longer titles use both rows.
+static void panel_headline(const char *s){
+    size_t n=strlen(s);
+    if(n>21){
+        unsigned cut=21;
+        while(cut && s[cut]!=' ')cut--;
+        if(!cut || n-cut>22 || (n-cut==22 && s[cut]!=' '))cut=21;
+        char first[22];
+        memcpy(first,s,cut);first[cut]=0;
+        panel_center(2,first);panel_center(3,s+cut+(s[cut]==' '));
+        return;
+    }
+    panel_center(2,s);
+    for(unsigned x=0;x<128;x++){
+        unsigned bits=0;
+        for(unsigned i=0;i<7;i++)if(screen[2][x]&(1u<<i))bits|=3u<<(2*i);
+        screen[2][x]=bits;screen[3][x]=bits>>8;
     }
 }
-static void traffic(unsigned x,const char *name,uint32_t bytes){
-    char count[8]={0};
-    unsigned end=6,unit=0;
-    while(bytes>99999){bytes/=1024;unit++;}
-    count[end]="BKM"[unit];
-    do{count[--end]='0'+bytes%10;bytes/=10;}while(bytes);
-    label(7,x,name);
-    label(7,x+17,count+end);
-}
-static void draw_status(const char *ip,const char *state,const char *detail,
-                        uint32_t tx,uint32_t rx){
-    pending=true;
-    memset(screen,0,sizeof(screen));
-    label(0,1,"maple2wifi");
-#ifdef M2W_USB_ETH
-    label(0,89,wired?"ETH":"WI-FI");
-#else
-    label(0,89,"WI-FI");
-#endif
-    for(unsigned i=86;i<128;i++)screen[0][i]^=0xff;
-    if(ip)address_text(ip);
-    else label(2,34,"NO ADDRESS");
-    memset(screen[3],8,128);
-    memset(screen[6],8,128);
-    label(4,1,state);
-    label(5,1,detail);
-    traffic(1,"TX",tx);
-    traffic(68,"RX",rx);
+static void panel_progress(const char *state,const char *note,const char *hint){
+    panel_header();panel_headline(state);panel_center(5,note);panel_center(7,hint);
 }
 // Address one 16-column tile at a time. A missing display or bus error
 // disables further I2C traffic until reboot. Nothing delays Maple requests.
@@ -124,7 +115,7 @@ static bool panel_flush(void){
     return false;
 }
 static void panel_message(const char *state,const char *detail){
-    draw_status(NULL,state,detail,0,0);
+    panel_progress(state,detail,"");
     while(panel_flush()){}
 }
 static void panel_start(void){

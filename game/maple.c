@@ -1,4 +1,4 @@
-// Quake III and Alien Front Online USA, Katana DTE API. Timer owns tx.w/rx.r, list builder owns tx.r/rx.w.
+// Quake III and Alien Front Online USA, Katana DTE API. Timer owns tx.w/rx.r. Reply processing owns tx.r/rx.w.
 typedef unsigned int U;
 typedef unsigned char B;
 typedef struct {B *buf; U len;} Transfer;
@@ -23,6 +23,14 @@ static Callback get,put;
 #endif
 static volatile U state,closing;
 static U session,seq,op,count,credit;
+#ifdef CE_RX6
+static U serial_version,open_misses;
+#define SERIAL_VERSION serial_version
+#define SERIAL_CREDIT (serial_version==6?224u:192u)
+#else
+#define SERIAL_VERSION 1u
+#define SERIAL_CREDIT 192u
+#endif
 #if defined(M2W_CE)
 // The WinCE driver, rather than this endpoint, owns DMA buffers.
 #elif defined(M2W_CYCLE_DMA)
@@ -73,6 +81,31 @@ static volatile U ps_ticks,ps_sent,ps_flags,ps_closes;
 static void ps_frame(volatile U *d,U swap);
 #endif
 static U order(U x,U swap){return swap?__builtin_bswap32(x):x;}
+#if defined(RELOAD_MODEM) || defined(VC_BASE)
+#define M2W_EARLY_REPLY
+// A timer or service callback can run after DMA but before list construction.
+// Neither callback spins or invokes game code with the claim held.
+static volatile B reply_busy;
+static void accept_reply(volatile U *,U);
+static int claim_reply(void){
+    U ok;
+    __asm__ volatile("tas.b @%1\n\tmovt %0":"=r"(ok):"r"(&reply_busy):"memory","t");
+    return ok;
+}
+static void release_reply(void){
+    __asm__ volatile("":::"memory");
+    reply_busy=0;
+}
+static void completed_reply(void){
+    if(!claim_reply())return;
+    volatile U *r=(volatile U*)((U)dma|DMA_ALIAS);
+    // The builder poisons word 0 before submitting. Check MDST after the
+    // header, so a transfer that has only just started cannot be consumed.
+    if(op==2 && r[0]!=~0u && !(REG(0xa05f6c18)&1))
+        accept_reply(r,!(REG(0xa05f6ce8)&1));
+    release_reply();
+}
+#endif
 #ifndef M2W_REGISTERS
 #include "shared/dtr.h"
 static void pump(void){
@@ -83,6 +116,9 @@ static void pump(void){
     ps_ticks++;
 #endif
     if(!state || closing)return;
+#ifdef M2W_EARLY_REPLY
+    completed_reply();
+#endif
 #ifdef M2W_TIMING
     if(measuring){
         if(last_pump)pump_gap=elapsed(last_pump);
@@ -170,11 +206,42 @@ int dte_close(void *unused){
 }
 #endif
 
+#ifndef M2W_QUEUE_MASK
+#define M2W_QUEUE_MASK 511u
+#endif
+// Consume one validated reply without starting another transfer.
+static void accept_reply(volatile U *r,U swap){
+    U key=(session<<16)|seq;
+    if(op && order(r[1],swap)==key){
+        U h=order(r[0],swap),control=order(r[2],swap),m=(control>>16)&255;
+        if((h&0xffffff)==0xe0c081 && (h>>24)==2+((m+3)>>2) &&
+           (control>>24)==op && (control&255)==SERIAL_VERSION && m<=credit){
+            for(U i=0;i<m;i++){
+                B c=order(r[3+i/4],swap)>>(24-8*(i&3));
+                rx.data[(rx.w+i)&M2W_QUEUE_MASK]=c;
+#ifdef CHUCHU_CARRIER
+                carrier_byte(c);
+#endif
+            }
+#ifdef M2W_TIMING
+            if(op==1)measuring=measure_game && ((control>>8)&255)==0x54;
+            if(measuring && m && rx.r==rx.w)rx_mark=M2W_CLOCK;
+#endif
+            rx.w+=m; tx.r+=count;
+            if(op==3){state=0;op=0;return;}
+            state=2;seq=(seq+1)&65535;
+            op=0;
+        }
+    }
+}
+#ifdef M2W_CE
+static void ce_transfer(void);
+#endif
 #ifdef TELEMETRY
 static void monitor_frame(volatile U *d,U swap);
 #endif
 #ifdef M2W_CE
-// Caller supplies a 51-word reply and request in logical Maple word order.
+// Caller supplies 51 request words and 51 (v1) or 59 (v6) reply words.
 // Set the reply header to all ones on timeout. No direct DMA from WinCE.
 static U ce_frame(volatile U *request,volatile U *r){
     if(!state)return 0;
@@ -224,32 +291,32 @@ int finalize(void){
     }
     ps_sent++;
 #endif
-    U key=(session<<16)|seq;
-    if(op && order(r[1],swap)==key){
-        U h=order(r[0],swap),control=order(r[2],swap),m=(control>>16)&255;
-        if((h&0xffffff)==0xe0c081 && (h>>24)==2+((m+3)>>2) &&
-           (control>>24)==op && (control&255)==1 && m<=credit){
-            for(U i=0;i<m;i++){
-                B c=order(r[3+i/4],swap)>>(24-8*(i&3));
-                rx.data[(rx.w+i)&511]=c;
-#ifdef CHUCHU_CARRIER
-                carrier_byte(c);
+#ifdef M2W_EARLY_REPLY
+    if(!claim_reply())return 0; // EOL already set on the original list
 #endif
-            }
-#ifdef M2W_TIMING
-            if(op==1)measuring=measure_game && ((control>>8)&255)==0x54;
-            if(measuring && m && rx.r==rx.w)rx_mark=M2W_CLOCK;
-#endif
-            rx.w+=m; tx.r+=count;
-            if(op==3){state=0;return 0;}
-            state=2;seq=(seq+1)&65535;key=(session<<16)|seq;
-            op=0;
-        }
+    accept_reply(r,swap);
+#ifdef CE_RX6
+    // A legacy adapter ignores v6. Switch only before any DATA can be
+    // delivered. A new session id also rejects a delayed v6 OPEN reply.
+    if(op==1 && serial_version==6 && ++open_misses==3){
+        serial_version=1;
+        if(!(session=(session+1)&65535))session=1;
     }
+#endif
+    if(!state){
+#ifdef M2W_EARLY_REPLY
+        release_reply();
+#endif
+        return 0;
+    }
+#ifdef M2W_CE
+    ce_transfer();
+#endif
+    U key=(session<<16)|seq;
     if(!op){
         op=state==1?1:(closing && tx.r==tx.w?3:2);
         count=op==2?min(tx.w-tx.r,192):0;
-        credit=op==2&&!closing?min(512-(rx.w-rx.r),192):0;
+        credit=op==2&&!closing?min((M2W_QUEUE_MASK==511u?512u:M2W_QUEUE_MASK)-(rx.w-rx.r),SERIAL_CREDIT):0;
 #ifdef M2W_TIMING
         // Freeze the trailer across retries. Never displace payload bytes.
         sample=0;
@@ -265,6 +332,9 @@ int finalize(void){
 #endif
     }
     r[0]=0xffffffff;
+#ifdef M2W_EARLY_REPLY
+    release_reply();
+#endif
     U len=2+((count+3)>>2);
 #ifdef M2W_TIMING
     if(sample){d[3+len]=order(sample,swap);len++;}
@@ -277,13 +347,13 @@ int finalize(void){
 #endif
     d[header]=order((len<<24)|0xc0e080,swap);
     d[header+1]=order(key,swap);
-    d[header+2]=order((op<<24)|(count<<16)|(credit<<8)|1,swap);
+    d[header+2]=order((op<<24)|(count<<16)|(credit<<8)|SERIAL_VERSION,swap);
 #ifdef M2W_TIMING
     if(sample)d[header+2]^=order(3,swap);
 #endif
     for(U i=0;i<count;i+=4){
         U v=0;
-        for(U j=0;j<4;j++)v=(v<<8)|(i+j<count?tx.data[(tx.r+i+j)&511]:0);
+        for(U j=0;j<4;j++)v=(v<<8)|(i+j<count?tx.data[(tx.r+i+j)&M2W_QUEUE_MASK]:0);
         d[header+3+i/4]=order(v,swap);
     }
 #ifdef M2W_CE

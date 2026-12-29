@@ -31,6 +31,9 @@ int __wrap_auth_check_passwd(ppp_pcb *pcb,char *user,unsigned userlen,
 static unsigned active;
 static bool network_up,dead,dialing,carrier_lost;
 static bool hanging_up;
+// Some titles keep polling the modem after a confirmed hangup. Keep
+// the token alive for redial, but release the front panel and setup.
+static bool modem_idle;
 static unsigned escape_pos;
 static uint32_t escaped_at;
 static bool escape_ack;
@@ -56,6 +59,7 @@ static struct {
     unsigned misses, attempts;
     bool supported, in_flight, delivered, quiet;
 } watch;
+#include "compat.h"
 #include "debug_udp.h"
 #ifdef MAPLE_DCNOW
 #include "dcnow.h"
@@ -78,6 +82,7 @@ static void release_port(mapping *m){
     memset(m,0,sizeof(*m));
 }
 static void clear_ports(void){
+    memset(replies,0,sizeof replies);reply_ports=0;
     flow.flushed+=flow_count;
     flow_first=flow_count=0;
     afo_active=afo_replied=false;
@@ -293,6 +298,27 @@ static void answer(const char *s){
     if(used(&down)+n<=CAP)put(&down,(const uint8_t*)s,n);
     else flow.serial_full++;
 }
+// Track only text starting immediately after a flag (or CONNECT). Never
+// search inside a PPP payload. PPPoS still receives the original stream.
+static bool hangup_byte(uint8_t c,uint32_t now){
+    if(c==0x7e){escape_pos=0;escape_ack=false;return false;}
+    if(c>='a' && c<='z')c-=32;
+    // 6 = H, 7 = Z, 9 = H0 or Z0. Recognize a complete command
+    // only after the escape, never a substring in a data frame.
+    if(escape_pos<3 && c=='+'){
+        if(++escape_pos==3)escaped_at=now;
+    }else if(escape_pos==3 && (c=='\r'||c=='\n')){
+        return false;
+    }else if((escape_pos==3 && c=='A') || (escape_pos==4 && c=='T')){
+        escape_pos++;
+    }else if(escape_pos==5 && c=='Z')escape_pos=7;
+    else if((escape_pos==5 || escape_pos==7) && c=='H')escape_pos=6;
+    else if((escape_pos==6 || escape_pos==7) && c=='0')escape_pos=9;
+    else if((escape_pos==6 || escape_pos==7 || escape_pos==9) && c=='\r'){
+        escape_pos=8;return true;
+    }else escape_pos=8;
+    return false;
+}
 #include "tunnel.h"
 #ifdef M2W_SPLIT
 #include "game_forward.h"
@@ -305,7 +331,7 @@ static void begin_ppp(void){
 #ifdef M2W_VPN
     if(profile_count){
         if(!vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
-        vpn.filter=(ipf_t){.dnat=&vpn_rules};
+        vpn.filter=(ipf_t){0};
         console=vpn.assigned;
         gateway.addr=lwip_htonl(lwip_ntohl(console.addr)+1);
     }else
@@ -330,6 +356,13 @@ static void begin_ppp(void){
     ppp_set_ipcp_dnsaddr(peer,1,&resolver);
     if(ppp_listen(peer)!=ERR_OK)dead=true;
 }
+#ifdef MAPLE_DCNOW
+static bool waiting_connect;
+#endif
+static void modem_connect(uint32_t now){
+    dbg_event("DIAL_CONNECT",IP_ADDR_ANY,0,0,0,0,MODEM_BPS);
+    answer("CONNECT " MODEM_RATE "\r\n");dialing=true;dial_time=now;
+}
 static void hayes(uint8_t c,uint32_t now){
     if(c!='\r' && c!='\n'){
         if(c>=32 && c<127 && fill+1<sizeof(line))line[fill++]=(c>='a'&&c<='z')?c-32:c;
@@ -338,32 +371,18 @@ static void hayes(uint8_t c,uint32_t now){
     line[fill]=0;fill=0;
     char *at=strstr(line,"AT");
     if(!at)return;
-    if(rally_number(at+2)){tunnel_dial(now);return;}
+    if(!dcnet_enabled && rally_number(at+2)){modem_idle=false;tunnel_dial(now,at+2);return;}
     if(at[2]=='D' || strstr(at+2,"DT") || strstr(at+2,"DP")){
+        modem_idle=false;
+        if(dcnet_enabled){tunnel_dial(now,at+2);return;}
 #ifdef M2W_VPN
         if(profile_count && !vpn.ready){carrier_lost=true;answer("NO CARRIER\r\n");return;}
 #endif
-        dbg_event("DIAL_CONNECT",IP_ADDR_ANY,0,0,0,0,MODEM_BPS);
-        answer("CONNECT " MODEM_RATE "\r\n");dialing=true;dial_time=now;
+#ifdef MAPLE_DCNOW
+        if(dc_hold(active)){waiting_connect=true;return;}
+#endif
+        modem_connect(now);
     }else answer("OK\r\n");
-}
-// Track only text starting immediately after a flag (or CONNECT). Never
-// search inside a PPP payload. PPPoS still receives the original stream.
-static bool hangup_byte(uint8_t c,uint32_t now){
-    if(c==0x7e){escape_pos=0;escape_ack=false;return false;}
-    if(escape_pos>7)return false;
-    if(c>='a' && c<='z')c-=32;
-    if(escape_pos<3 && c=='+'){
-        if(++escape_pos==3)escaped_at=now;
-    }else if(escape_pos==3 && (c=='\r'||c=='\n')){
-        return false;
-    }else if((escape_pos==3 && c=='A') || (escape_pos==4 && c=='T') ||
-             (escape_pos==5 && (c=='H'||c=='Z')) || (escape_pos==6 && c=='0')){
-        escape_pos++;
-    }else if(escape_pos>=6 && c=='\r'){
-        escape_pos=8;return true;
-    }else escape_pos=8;
-    return false;
 }
 #ifdef M2W_BBA
 #include "virtual_eth.h"
@@ -382,19 +401,28 @@ static void direct_poll(unsigned id,uint32_t now){
             if(!dead)return;
         }
         if(peer && ppp_free(peer)!=ERR_OK)return;
-        peer=NULL;network_up=dead=dialing=carrier_lost=hanging_up=false;fill=0;
+        peer=NULL;network_up=dead=dialing=carrier_lost=hanging_up=modem_idle=false;fill=0;
+#ifdef MAPLE_DCNOW
+        waiting_connect=false;
+#endif
         clear_ports();
         reset_stream();
+#ifdef M2W_VPN
+        vpn_game_session=0;
+#endif
 #ifdef M2W_BBA
         if(eth_active){
             memset(&serial_net,0,sizeof serial_net);
 #ifdef M2W_SPLIT
             bba_reset();
-            if(!game_live())id=0;
+            if(!dcnet_enabled && !game_live())id=0;
 #endif
         }
         eth_active=false;
-        if(id && id==ethernet_token)eth_start();
+        if(id && id==ethernet_token){
+            dcnet_bba_token=dcnet_enabled?id:0;
+            eth_start();
+        }
 #endif
         online=active=id;
     }
@@ -403,17 +431,30 @@ static void direct_poll(unsigned id,uint32_t now){
 #endif
     if(!id)return;
 #ifdef M2W_BBA
-    if(eth_active){eth_poll();return;}
+    if(eth_active){
+        if(!dcnet_enabled)eth_poll();
+        else if(tunnel.state)tunnel_poll(now);
+        else if(used(&up))tunnel_dial(now,NULL);
+        return;
+    }
 #endif
     if(tunnel.state){tunnel_poll(now);return;}
     if(hanging_up && !dead)return;
     watch_poll();
     if(dead){
         if(ppp_free(peer)!=ERR_OK)return;
-        peer=NULL;dead=false;carrier_lost=!hanging_up;clear_ports();
+        peer=NULL;dead=false;modem_idle=true;carrier_lost=!hanging_up;clear_ports();
         answer(hanging_up?"OK\r\n":"NO CARRIER\r\n");
         hanging_up=false;
     }
+#ifdef MAPLE_DCNOW
+    if(waiting_connect){
+        if(dc.preparing)return;
+        waiting_connect=false;
+        if(closed_token==active){up.tail=up.head;return;}
+        modem_connect(now);
+    }
+#endif
     if(dialing && now-dial_time>=500000)begin_ppp();
     drain_console();
     static uint8_t buf[512];  // core 0 only, leave stack room for PPP and Wi-Fi
@@ -434,6 +475,9 @@ static void direct_poll(unsigned id,uint32_t now){
             begin_ppp();
             if(!peer){up.tail=tail+n;return;}
         }else hayes(buf[i++],now);
+#ifdef MAPLE_DCNOW
+        if(waiting_connect){up.tail=tail+i;return;}
+#endif
     }
     if(tunnel.state){
         // Only the dial line has been consumed. Binary data may start in

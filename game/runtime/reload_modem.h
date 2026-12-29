@@ -11,6 +11,19 @@ static U other_probe(U arg){
     (void)arg;
     return 0xffff0001u;
 }
+#ifdef PLANET_RESET
+// Retain the stock error and timeout handling. Event 5 is reset OK.
+// State 11 normally follows the stock ATI0 parser and starts configuration.
+static void planet_reset(U p,U event){
+    U next=0x8c097510;
+    if(event==5){
+        REG(p+0x24)=38400;
+        *(volatile B*)p=11;
+        next=0x8c09773c;
+    }
+    ((void(*)(U,U))next)(p,event);
+}
+#endif
 #ifdef RELOAD_DK
 #include "dreamkey.h"
 #endif

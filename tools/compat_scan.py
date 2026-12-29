@@ -10,7 +10,12 @@ import struct
 import zipfile
 from pathlib import Path, PurePosixPath
 
-VERSION = 3
+if __package__:
+    from .maple_audit import screen
+else:
+    from maple_audit import screen
+
+VERSION = 4
 Q3 = "42b40b4f2e94b56f16d81fbb132987a48f231a5d02962d0498e8e5a917cdd5ae"
 AFO = "d64999653917c570be5164a1c82e113f527f5886b8240924a14c65287d22ef1b"
 ANCHORS = {"open": (0x1176ce, 110), "close": (0x117818, 46),
@@ -152,6 +157,7 @@ def analyze(data, sig):
     else:
         status = "No DTE match"
     return dict(sha256=exact, size=len(data), result=status, layout=layout, maple_pointers=pointers,
+                dma_audit=screen(data),
                 matches={k: [hex(x) for x in v] for k, v in matches.items()},
                 prefix16={k: [hex(x) for x in v] for k, v in prefix.items()},
                 tables=[dict(base=hex(b), offset=hex(p)) for b,p in tables],
@@ -199,7 +205,7 @@ def output(rows, directory):
     (directory/"results.json").write_text(enc(rows), encoding="utf-8")
     names = ["title","product","revision","disc_id","module","role","family","result","boot","size",
              "sha256",*ANCHORS,"tables","layout","maple_pointers","g2_literals","scif_literals","group","patches",
-             "session","notes","verification","evidence","error"]
+             "dma_audit","session","notes","verification","evidence","error"]
     with (directory/"results.csv").open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(names)
@@ -226,7 +232,7 @@ def output(rows, directory):
         tables = r.get("tables",[])
         meta = " · ".join(str(r[k]) for k in ("product","revision","family","group") if r.get(k))
         info = [(k, r.get(k)) for k in ("sha256","size","disc_id","boot","matches","tables","layout","maple_pointers","prefix16",
-                                         "g2_literals","scif_literals","patches","verification","session","error")]
+                                         "dma_audit","g2_literals","scif_literals","patches","verification","session","error")]
         more = "".join(f'<dt>{e(k)}</dt><dd>{e(json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v)}</dd>'
                        for k,v in info if v or v==0)
         attrs = " ".join(f'data-{k}="{e(r.get(k,""))}"' for k in ("title","role","result","group","layout"))

@@ -3,6 +3,9 @@
 #pragma once
 #include <stdio.h>
 #include "monitor.h"
+#ifdef M2W_UPDATE
+#include "patch_report.h"
+#endif
 #define DBG_PORT 47980
 static const volatile struct {char tag[16]; uint8_t host[4];}
     dbg_cfg={"MAPLE-DEBUG-01",{0}};
@@ -124,6 +127,17 @@ static void dbg_poll(struct netif *sta){
             negotiation.stream[0].bytes,negotiation.stream[1].bytes,
             negotiation.stream[0].frames,negotiation.stream[1].frames,used(&down),
             dbg.poll_age);
+#ifdef M2W_UPDATE
+    len+=patch_report_line(dbg.msg+len,sizeof(dbg.msg)-len,now,active);
+#endif
+    static uint32_t compat_last;
+    if(now-compat_last>=2000 && sizeof(dbg.msg)-len>=280){
+        compat_last=now;
+        len+=snprintf(dbg.msg+len,sizeof(dbg.msg)-len,
+            "COMPAT daytona=%u self=%u wan=%u k2=%u syn=%u synpsh=%u corrected=%u gamespy=%u redirect=%u reverse=%u blocked=%u rules=%u updated=%u source=%s\n",
+            fixes.daytona,fixes.self,fixes.wan,fixes.k2,fixes.syn,fixes.synpsh,fixes.corrected,(unsigned)gamespy_enabled,
+            fixes.redirect,fixes.reverse,fixes.blocked,redirect_count,fixes.updated,rule_source);
+    }
     if(sizeof(dbg.msg)-len>=310)
         len+=snprintf(dbg.msg+len,sizeof(dbg.msg)-len,
             "FLOW up_peak=%u down_peak=%u busy=%u zero_credit=%u retries=%u queued=%u peak=%u overflow=%u fail=%u flushed=%u serial_full=%u rx_wait=%u tx_wait=%u\n",
@@ -134,6 +148,7 @@ static void dbg_poll(struct netif *sta){
     len+=dc_line(dbg.msg+len,sizeof(dbg.msg)-len,now);
     len+=lobby_lines(dbg.msg+len,sizeof(dbg.msg)-len);
     len+=timing_line(dbg.msg+len,sizeof(dbg.msg)-len,now);
+    len+=service_line(dbg.msg+len,sizeof(dbg.msg)-len,now);
 #endif
     len=trace_lines(len);
 #ifdef M2W_USB_ETH

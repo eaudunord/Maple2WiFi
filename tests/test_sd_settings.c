@@ -77,6 +77,32 @@ static void profiles(sd_settings saved){
     assert(setup_gesture(&h,18000,1,0)==10 && !setup_gesture(&h,18700,0,0));
     assert(!setup_gesture(&h,20000,1,0) && !setup_gesture(&h,31000,1,1) && !setup_gesture(&h,32000,0,1));
     assert(!setup_gesture(&h,UINT32_MAX-2000,1,0) && setup_gesture(&h,1000,0,0)==3);
+    for(unsigned i=0;i<3;i++){
+        h=(setup_hold){0};
+        assert(!front_event(&h,100,1,0) && !front_event(&h,175,0,0));
+        assert(!front_event(&h,250,1,0) && !front_event(&h,325,0,0) && h.prompt);
+        if(i!=2)assert(!front_event(&h,500,1,0));
+        if(i==0)assert(front_event(&h,3500,1,0)==BUTTON_DCNET);
+        if(i==1)assert(!front_event(&h,600,0,0));
+        if(i==2)assert(!front_event(&h,5325,0,0));
+        assert(!h.prompt && !front_event(&h,6000,0,0));
+        assert(!front_event(&h,7000,1,1) && front_event(&h,7100,0,1)==BUTTON_CANCEL);
+    }
+    h=(setup_hold){0};
+    int dcnet=0;
+    for(unsigned pass=0;pass<2;pass++){
+        unsigned t=pass*10000;
+        assert(!front_event(&h,t,1,0) && !front_event(&h,t+75,0,0));
+        unsigned second=t+(pass?650:150),end=second+(pass?400:75);
+        assert(!front_event(&h,second,1,0) && !front_event(&h,end,0,0) && h.prompt);
+        unsigned press=end+(pass?4875:175);
+        assert(!front_event(&h,press,1,0));
+        assert(!front_event(&h,press+2975,1,0) && h.prompt);
+        if(front_event(&h,press+3000,!pass,0)==BUTTON_DCNET)dcnet=!dcnet;
+        assert(dcnet==!pass && !h.prompt);
+        assert(!front_event(&h,press+3050,0,0) && !h.first);
+    }
+    puts("DCNet and normal routing gestures, late hold and release boundary passed");
     puts("Verified four profiles, two media, interrupted slot recovery, key mismatch and setup gestures");
 }
 static void pages(sd_settings saved){
@@ -116,7 +142,9 @@ static void pages(sd_settings saved){
     assert(!web_submit(&form,dst,cap) && strstr(dst,"approved"));
     web->installed=1;
     strcpy(form.bba,"2");assert(!web_submit(&form,dst,cap));
-    strcpy(form.bba,"1");
+    assert(!web->next.gamespy_off);
+    strcpy(form.gamespy,"2");strcpy(form.bba,"1");assert(!web_submit(&form,dst,cap));
+    strcpy(form.gamespy,"0");
     assert(web_submit(&form,dst,cap)==WEB_SAVE && web->dual && web->next.debug &&
         web->next.ip[3]==99 && web->next.dns[3]==10 && !strcmp(web->next.secret.pass,saved.secret.pass));
     assert(web->next.bba_force && !web->next.presence.enabled);
@@ -129,12 +157,12 @@ static void pages(sd_settings saved){
     form.dcemail[0]=0;
     net_profile profile={0};sd_settings copy={0};
     profile_capture(&profile,&web->next);profile_apply(&copy,&profile);
-    assert(copy.bba_force && copy.lan==1);
+    assert(copy.gamespy_off && copy.bba_force && copy.lan==1);
     char config[768];int dirty;
     int len=web_ini(config,sizeof config,&web->next);
     assert(!strchr(strstr(config,"dcnow="),'@'));
-    copy=web->next;copy.bba_force=0;memset(&copy.presence,0,sizeof copy.presence);
-    assert(len && sd_parse(config,len,&copy,&dirty) && copy.bba_force);
+    copy=web->next;copy.gamespy_off=0;copy.bba_force=0;memset(&copy.presence,0,sizeof copy.presence);
+    assert(len && sd_parse(config,len,&copy,&dirty) && copy.bba_force && copy.gamespy_off);
     assert(copy.presence.enabled && !strcmp(copy.presence.name,"Example") &&
         !strcmp(copy.presence.email_hash,"55502f40dc8b7c769880b10874abc9d0"));
     strcpy(form.dcnow,"0");strcpy(form.dcclear,"1");

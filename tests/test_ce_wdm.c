@@ -15,7 +15,13 @@
 static U device[32],driver[24],ctx[80],list[2048],irp[5][32],stack[5][10];
 static B src[2048],dst[2048],frame[204] __attribute__((aligned(4)));
 static U completions[5];
+#ifdef ACK_IAT
+extern U trial_ack(U *context,U success);
+static U acks;
+static U stock_ack(U irq){if(irq==18)acks++;return 123;}
+#else
 void writer(void){}
+#endif
 U create_device(U *d,U *out){*out=(U)device;return 0;}
 void complete(U *p,U boost){completions[(p-&irp[0][0])/32]++;}
 static U io(U slot,U ch,void *buf,U len,U in,U code){
@@ -27,6 +33,9 @@ static U io(U slot,U ch,void *buf,U len,U in,U code){
 static U exercise(void){
     CHECK(!driver_entry(driver) && (device[4]&4));
     REG(WRITE_IAT)=0x1234;
+#ifdef ACK_IAT
+    REG(ACK_IAT)=(U)stock_ack;
+#endif
     CHECK(!io(7,0,0,0,0,0) && original==0x1234);
     ctx[LIST]=(U)list;ctx[LIST+1]=(U)list;ctx[LIST+2]=(U)(list+3);
     ctx[LIST-1]=0xc500000;
@@ -58,6 +67,22 @@ static U exercise(void){
             CHECK(sent<sizeof src && v==src[sent++]);
             put(&down,&v,1);
         }
+#ifdef ACK_IAT
+        // Test the real assembly wrapper, including the no-completion branch.
+        U consumed=rx.w,prior=acks;
+        CHECK(trial_ack(ctx,0)==123 && acks==prior+1 && rx.w==consumed);
+        U bytes=reply[9];
+        if(i==5)busy=1; // force the fallback path
+        CHECK(trial_ack(ctx,1)==123 && acks==prior+2);
+        busy=0;
+        if(i==2 || i==5)CHECK(op && rx.w==consumed);
+        else{
+            CHECK(!op && rx.w==consumed+bytes);
+            if(i>=15 && bytes)CHECK(reading.done==rx.w);
+            if(rx.w==sizeof src)CHECK(completions[2]==1);
+        }
+        if(i!=2 && i!=5)CHECK(trial_ack(ctx,1)==123 && rx.w==consumed+bytes);
+#endif
         if(i<15 && rx.w-rx.r==512)stalled++;
     }
     CHECK(!state && stalled && sent==sizeof src && completions[1]==1 && completions[2]==1);
@@ -69,9 +94,16 @@ static U exercise(void){
     CHECK(io(9,4,dst,8,0,0)==PENDING);
     CHECK(!io(15,0,0,0,0,0) && completions[4]==1 && irp[4][5]==CANCEL);
     CHECK(!io(8,0,0,0,0,0) && !ce_handle);
+    unload(driver);
+    CHECK(REG(WRITE_IAT)==0x1234);
+#ifdef ACK_IAT
+    CHECK(REG(ACK_IAT)==(U)stock_ack);
+#endif
     return 0;
 }
+#ifndef CE_LATENCY
 __attribute__((section(".start"))) void trial(void){
     *(volatile U*)0x8c7ffffc=0xce000000u|exercise();
     for(;;){}
 }
+#endif

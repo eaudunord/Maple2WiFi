@@ -54,10 +54,7 @@ static nat_flow *nat_lookup(bool out,const ip_addr_t *peer_ip,uint16_t sport,uin
     uint16_t port=nat_port();
     *empty=(nat_flow){.original=*peer_ip,.remote=afo_lobby(peer_ip,dport)?afo_server:*peer_ip,
                      .console_port=sport,.server_port=dport,.wan_port=port,.isn=isn,.last=now};
-#ifdef M2W_VPN
-    if(peer && vpn.ready && dport==vpn_rules.r[0].port && peer_ip->addr==lwip_htonl(vpn_rules.r[0].from))
-        empty->remote.addr=lwip_htonl(vpn_rules.r[0].to);
-#endif
+
     return empty;
 }
 
@@ -120,6 +117,7 @@ static int nat_tcp(struct pbuf *p,struct netif *input){
         dst=console;
         tcp->dest=lwip_htons(f->console_port);
     }
+    if(out)gamespy_syn(b->payload,n);
     tcp->chksum=0;
     tcp->chksum=inet_chksum_pseudo(b,IP_PROTO_TCP,n,&src,&dst);
     err_t rc=out?ip4_output_if_src(b,&src,&dst,64,h[1],IP_PROTO_TCP,wifi):

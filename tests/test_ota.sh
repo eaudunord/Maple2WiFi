@@ -35,3 +35,14 @@ for test in test_dcnow test_dc_profile test_repository test_setup_session; do
         "./$test"
     fi
 done
+
+# Drive the real modem and Ethernet handlers with a simulated DCNow socket.
+lw="$sdk/lib/lwip"
+src="$lw/src"
+gcc -O1 -Wl,--wrap=auth_check_passwd,--wrap=sifvjcomp,--wrap=vj_compress_tcp,--wrap=vj_uncompress_uncomp,--wrap=vj_uncompress_tcp \
+    -fno-strict-aliasing -DSYS_LIGHTWEIGHT_PROT=0 -DMAPLE_DIRECT -DM2W_BBA \
+    -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \
+    -I"$src/include" -I"$lw/contrib/ports/unix/port/include" "$repo/tests/test_dc_gate.c" \
+    "$src"/core/*.c "$src"/core/ipv4/*.c "$src"/netif/ethernet.c "$src"/netif/ppp/*.c \
+    -Ltls/library -lmbedcrypto -o test_dc_gate
+./test_dc_gate

@@ -6,6 +6,11 @@ extern U create_device(U *,U *);
 extern void complete(U *,U);
 extern void writer(void);
 extern U original;
+#ifdef ACK_IAT
+extern void acknowledge(void);
+U original_ack;
+static U *submitted;
+#endif
 static B workspace[1024];
 static U *read_irp,*write_irp,*wait_irp,mask,ages[2],timeouts[5],dcb[7];
 volatile U trace_ce[16];
@@ -90,6 +95,10 @@ static U dispatch(U *p,U which){
         else{
             if(!original){
                 original=REG(WRITE_IAT);
+#ifdef ACK_IAT
+                original_ack=REG(ACK_IAT);
+                REG(ACK_IAT)=(U)acknowledge;
+#endif
                 REG(WRITE_IAT)=(U)writer;
             }
             mask=0;dcb[0]=28;dcb[1]=115200;dcb[2]=0x1011;dcb[4]=8;
@@ -127,7 +136,12 @@ HANDLER(read_port,4)
 HANDLER(write_port,5)
 HANDLER(ioctl,6)
 HANDLER(flush,7)
-static void unload(U *driver){if(original)REG(WRITE_IAT)=original;}
+static void unload(U *driver){
+    if(original)REG(WRITE_IAT)=original;
+#ifdef ACK_IAT
+    if(original_ack)REG(ACK_IAT)=original_ack;
+#endif
+}
 U original;
 U driver_entry(U *driver){
     extern B start_bss[],end_bss[];
@@ -148,28 +162,14 @@ static int expired(U wr,Pending *q){
     U age=++ages[wr]*17;
     return (ms && age>=ms)||(!wr && q->done && timeouts[0] && age>=timeouts[0]);
 }
-// Called immediately before the original DMA trigger. Keep its timing and list.
-void service(U *ctx){
-    volatile U *base=(U*)ctx[LIST],*last=(U*)ctx[LIST+1],*tail=(U*)ctx[LIST+2];
-    if(!base || last<base || tail<=last || tail>base+1024 || tail-last!=3+(*last&255))return;
-    *last|=0x80000000;
-    if(!claim())return;
-    trace_ce[10]++;
+// Called with the lock held. Count time only on submission and release
+// before notifying CE, which can immediately dispatch another request.
+static void completions_ready(U tick){
     U *r=0,*w=0,*e=0,rc=0,wc=0;
-    if(state){
-        volatile U *reply=base+1536;
-        if(!op)reply[0]=~0u;
-        U n=ce_poll((U*)tail+2,(U*)reply);
-        if(n){
-            tail[0]=0x80030000|(n-1);tail[1]=ctx[LIST-1]+6144;
-            *last&=0x7fffffff;
-            trace_ce[11]++;
-        }
-    }else if(ce_handle&&ce_line)ce_start();
-    if(read_irp&&(!reading.data||expired(0,&reading))){
+    if(read_irp&&(!reading.data||(tick&&expired(0,&reading)))){
         r=read_irp;read_irp=0;reading.data=0;rc=reading.done;
     }
-    if(write_irp&&(!writing.data||expired(1,&writing))){
+    if(write_irp&&(!writing.data||(tick&&expired(1,&writing)))){
         w=write_irp;write_irp=0;writing.data=0;wc=writing.done;
     }
     if(wait_irp&&(!mask||events()||closing)){
@@ -180,4 +180,47 @@ void service(U *ctx){
     if(r)finish(r,0,rc);
     if(w)finish(w,0,wc);
     if(e)finish(e,0,4);
+}
+
+#ifdef ACK_IAT
+// Maple worker thread, after the game's own completion processing.
+// On contention, leave the reply intact for the next submission.
+void retired(U *ctx){
+    if(!claim())return;
+    if(ctx && submitted==ctx && state && op){
+        submitted=0;
+        accept_reply((volatile U*)ctx[LIST]+1536,0);
+        if(!op){
+            ce_transfer();
+            completions_ready(0);
+            return;
+        }
+    }
+    release();
+}
+#endif
+// Called immediately before the original DMA trigger. Keep its timing and list.
+void service(U *ctx){
+    volatile U *base=(U*)ctx[LIST],*last=(U*)ctx[LIST+1],*tail=(U*)ctx[LIST+2];
+    if(!base || last<base || tail<=last || tail>base+1024 || tail-last!=3+(*last&255))return;
+    *last|=0x80000000;
+    if(!claim())return;
+    trace_ce[10]++;
+#ifdef ACK_IAT
+    submitted=0;
+#endif
+    if(state){
+        volatile U *reply=base+1536;
+        if(!op)reply[0]=~0u;
+        U n=ce_poll((U*)tail+2,(U*)reply);
+        if(n){
+            tail[0]=0x80030000|(n-1);tail[1]=ctx[LIST-1]+6144;
+            *last&=0x7fffffff;
+            trace_ce[11]++;
+#ifdef ACK_IAT
+            submitted=ctx;
+#endif
+        }
+    }else if(ce_handle&&ce_line)ce_start();
+    completions_ready(1);
 }

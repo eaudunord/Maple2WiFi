@@ -47,12 +47,20 @@ static int web_active(unsigned action,uint32_t elapsed){
 // Read-only snapshots do not contain Wi-Fi passwords, pairing keys or the PIN.
 static void web_snapshot(char *out,size_t cap,int login){
     const sd_settings *c=&web->next;
-    int pos=snprintf(out,cap,"{\"token\":\"%s\",\"host\":\"%s\",\"mac\":\"%s\","
+    uint8_t dc_ip[4]={0},mac[6]={0};
+#ifdef M2W_SPLIT
+    if(game_live())memcpy(dc_ip,&game_ip,4);
+#endif
+#ifdef M2W_BBA
+    memcpy(mac,eth_dc,6);
+#endif
+    int pos=snprintf(out,cap,"{\"dcip\":\"" WEB_IP "\",\"bbamac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"token\":\"%s\",\"host\":\"%s\",\"mac\":\"%s\","
         "\"storage\":\"%s\",\"interface\":\"%s\",\"mask\":\"" WEB_IP "\",\"gateway\":\"" WEB_IP "\","
         "\"slot\":%u,\"paired\":%d,\"vpn\":%u,\"afo\":\"" WEB_IP "\",\"debug\":%u,"
         "\"debughost\":\"" WEB_IP "\",\"patch\":%u,\"patchhost\":\"" WEB_IP "\","
         "\"dcnow\":%u,\"dcname\":\"%s\",\"hasemail\":%u,"
         "\"capable\":%u,\"ota\":%u,\"dual\":%u,\"installed\":%u,\"profiles\":[",
+        WEB_OCTETS(dc_ip),mac[0],mac[1],mac[2],mac[3],mac[4],mac[5],
         login?web->token:"",web->host,panel_mac,profile_card?"SD card":"Pico flash",
         web->mode==WEB_AP?"Setup AP":web->ethernet?"USB Ethernet":"Wi-Fi",
         WEB_OCTETS(c->mask),WEB_OCTETS(c->gw),web->slot,sd_paired(&c->secret),c->profiles,
@@ -65,8 +73,8 @@ static void web_snapshot(char *out,size_t cap,int login){
         else if(login)p=networks.slots[i];
         char hex[65]={0};
         for(unsigned j=0;j<32 && p.ssid[j];j++)snprintf(hex+2*j,3,"%02x",(unsigned char)p.ssid[j]);
-        pos+=snprintf(out+pos,cap-pos,"%s{\"ssid\":\"%s\",\"used\":%u,\"lan\":%u,\"bba\":%u,\"ip\":\"" WEB_IP "\",\"dns\":\"" WEB_IP "\"}",
-            i?",":"",hex,p.used,p.lan&127,p.lan>>7,WEB_OCTETS(p.ip),WEB_OCTETS(p.dns));
+        pos+=snprintf(out+pos,cap-pos,"%s{\"ssid\":\"%s\",\"used\":%u,\"lan\":%u,\"bba\":%u,\"gamespy\":%u,\"ip\":\"" WEB_IP "\",\"dns\":\"" WEB_IP "\"}",
+            i?",":"",hex,p.used,p.lan&63,p.lan>>7,!(p.lan&64),WEB_OCTETS(p.ip),WEB_OCTETS(p.dns));
         mbedtls_platform_zeroize(&p,sizeof p);
     }
     if(pos>0 && (size_t)pos+3<=cap)memcpy(out+pos,"]}",3);
@@ -120,6 +128,10 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
         if(*f->dcemail && *f->dcclear=='1')REJECT("Enter an email or clear it, not both.");
         if(*f->dcclear=='1')memset(next.presence.email_hash,0,33);
         if(*f->dcemail && !web_email_hash(f->dcemail,next.presence.email_hash))REJECT("Check the email address.");
+    }
+    if(*f->gamespy){
+        if(!web_digit(f->gamespy,1))REJECT("Invalid GameSpy setting.");
+        next.gamespy_off=f->gamespy[0]=='0';
     }
     if(*f->bba){
         if(!web_digit(f->bba,1))REJECT("Invalid BBA mode.");

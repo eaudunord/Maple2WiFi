@@ -19,6 +19,9 @@ APP = 0x8C010000
 LOW = 0x8C008300
 MAX = 6 * 1024 * 1024
 EMBEDDED_SHA = "0755e23dd7bfd13882beffaeb8b37ac02d3804289ff3021c528ddef0b7a38dfb"
+UT_ID = "10ba071256df1581410cc2e5af0fe7493a7307fd3bd9ff5d1502aa56b58e62fb"
+WSB_ID = "e90c370b0c4a17e50118276e54d5e624460c1c7c3bb8972f033a3228910f4e92"
+OVERLAY_MODEM = {"27db3c778f0de8b88915b635ab58055606ba04430ee85b3fef64531730fb7b17"}
 UT_BOOT = "3bc993b6b480feebbc83d1d6c928758cd6ee0db829f552dd0eb658c02aa86c90"
 crc = zlib.crc32
 
@@ -50,15 +53,21 @@ def dreamkey_loader(disc):
     # the root or with a different launcher. Preserve their exit paths.
     name="MAIGO.BIN"
     return (name in disc.files and disc.files[name][1]==14856 and
-            sha(disc.get(name))=="55d89bfb608806138f5c675ba2187a99a0b4e2f11f7f65048c3f406b8993826a")
+            sha(disc.get(name)) in {
+                "55d89bfb608806138f5c675ba2187a99a0b4e2f11f7f65048c3f406b8993826a",
+                "717601f4ab2c76e4f9ea8b568c2c9c1d20876493e81d401802d7180f6c9f174c",
+                "ef95d4061d31024937e6e42b77a27d79cec5fcfeb0607fc57ea9e73bd2dde798",
+                "a9130ce90d0f40ebe342982136e492d9cfb49bbb83b9c3fd4d1c42ec8191e046",
+            })
 
 
 def launcher_sites(b, gin, maigo, dreamkey_read=False):
     """Derive adapter sites from the library, never from product or filename."""
     fix, protected, kinds = {}, [(0, 48)], []
     reader = 0
-    if link_base(b)!=APP:
-        # No validated P0 secondary launcher. Permit standalone DTE only.
+    origin=link_base(b)
+    if origin!=APP and crc(b)!=0xc8e878a0:
+        # P0 requires independent validation of its launch and read targets.
         return fix, protected, kinds, reader
     if gin:
         off = ginsu_dispatch(b)
@@ -107,20 +116,43 @@ def launcher_sites(b, gin, maigo, dreamkey_read=False):
                 protected.extend([(p-162,p+24),(off,off+64)])
                 kinds.append("DreamKey low-read")
                 continue
-            if len(refs) != 1:
+            # Planetweb copies the launcher from RAM, then jumps to the
+            # same address. Only redirect its private copy call.
+            if (refs==[176,60] and p>=176 and crc(b[p-176:p-50])==0x3a010ff1
+                    and users(b,p+4)==[186]):
+                fn=rt.word(b,p+4)
+                off=fn-APP
+                need(0<=off<=len(b)-64 and not off%2 and crc(b[off:off+64])==0x8868409d
+                     and not reader, "Unexpected Planetweb copy routine")
+                reader=fn
+                fix[p+4]="after_copy"
+                protected.extend([(p-186,p+8),(off,off+64)])
+                kinds.append("Planetweb low-copy")
                 continue
-            j = p - refs[0]
+            # Some tables contain words which decode as PC-relative loads.
+            # For the exact read-and-call wrapper, LOW stays unmodified.
+            # Require its real r5 load, the complete wrapper signature and a
+            # unique reader reference below even if LOW has other users.
+            shared = 34 in refs and p >= 112 and crc(b[p-112:p-28]) == 0xf7373fe3
+            if len(refs) != 1 and not shared:
+                continue
+            j = p - (34 if shared else refs[0])
             if j < 20 or j+12 > len(b):
                 continue
             sig = crc(b[j-20:j+12])
-            if (refs[0], sig) in ((56, 0x900cc38a), (62, 0x7fee76ca), (186, 0x844d5242)):
+            if not shared and (refs[0], sig) in ((56, 0x900cc38a), (62, 0x7fee76ca), (186, 0x844d5242)):
                 fix[p] = "low_jump"
                 protected.append((j-20, j+12))
                 kinds.append("low-call" if refs[0] == 186 else "low-jump")
             site = 0
-            if refs == [34] and p >= 112 and crc(b[p-112:p-28]) == 0xf7373fe3:
+            if shared:
                 site, distance = p-12, 62
                 protected.append((p-112, p+4))
+            # This variant retains LOW in r11 across the read and jump.
+            if (dreamkey_read and refs == [200] and p>=200 and
+                    crc(b[p-200:p-154])==0x50fdefb2):
+                site, distance = p-4, 192
+                protected.append((p-200,p+4))
             if refs == [140] and crc(b[p-140:p-70]) == 0x8ae1dfac:
                 site, distance = p-4, 132
                 protected.append((p-140, p+4))
@@ -135,13 +167,25 @@ def launcher_sites(b, gin, maigo, dreamkey_read=False):
                     protected.append((p-back,p+8))
             if site:
                 fn = rt.word(b, site)
-                need(users(b, site) == [distance] and APP <= fn < APP+len(b) and fn % 2 == 0,
+                need(users(b, site) == [distance] and origin <= fn < origin+len(b) and fn % 2 == 0,
                      "Unexpected disc reader or shared reader literal")
                 need(not reader or reader == fn, "Conflicting read callbacks")
                 reader = fn
                 fix[site] = "after_read"
                 kinds.append("low-read")
     return fix, protected, kinds, reader
+
+
+def browser_exit_site(b):
+    # Dream Passport 3 has different serial rings. Its L-menu exit still
+    # loads the BIOS vector and calls it with command 3 in the delay slot.
+    if sha(b)=="f64fd63b4d41ff7408cbaa8566c1d96d67aec0ad3ac966969d37d5e4abe674c7":
+        site=0x57a4c
+        need(users(b,site)==[106] and rt.word(b,site)==0x8c0000e0 and
+             b[site-106:site-92].hex()=="1ad018d317d2222302610b4103e4",
+             "Unexpected Dream Passport return")
+        return site
+    return browser_sites(b)["sites"]["exit"]["offset"]
 
 
 def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
@@ -152,6 +196,7 @@ def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
     names = [disc.boot] + sorted(f for f in disc.files if f != disc.boot and
                                  f.endswith(".BIN") and 3988 <= disc.files[f][1] <= MAX)
     need(set(replacements) <= set(names), "Unknown file or unsupported asset")
+    source = sha(ip+disc.get(disc.boot))
     gin = any(f.endswith("GINXFER.BIN") and sha(disc.get(f)) == GINXFER for f in names)
     loaders = set()
     for name in names:
@@ -187,7 +232,7 @@ def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
         fix, protected, kinds, reader = launcher_sites(b, gin, bool(loaders), dk_read)
         if dreamkey_return and name!=disc.boot:
             try:
-                exit_site=browser_sites(b)["sites"]["exit"]["offset"]
+                exit_site=browser_exit_site(b)
             except (ValueError, IndexError, struct.error):
                 pass
             else:
@@ -197,11 +242,30 @@ def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
                 kinds.append("DreamKey return")
         data = replacements.get(name)
         net = None
-        if modem:
+        if modem and source in OVERLAY_MODEM and name==disc.boot:
+            # Both NET_VS and NETTEST call this shared synchronous reader.
+            # Home Page starts in the independently loaded main menu.
+            menu=disc.get("GMMAIN.BIN")
+            need(sha(menu)=="b980105d5f8c07c908226e4d5abad2e373915789e0de01fdc6aa5d70997b6902"
+                 and not reader and rt.word(menu,0x12b34)==LOW,
+                 "Unknown main menu overlay")
+            reader=rt.word(menu,0x12b24)
+            dll=disc.get("NET_DLL.BIN")
+            need(events and sha(dll)=="1d8c1a098fa6686540f9d56991980f742991530bc9717707ca170a190f161945"
+                 and b[0x377c:0x378c]==bytes.fromhex("c3600900047f264ff66cf66d0b00f66e")
+                 and rt.eol_site(b,APP,0x6cc94)==0x6b528,"Unrecognized network overlay")
+            net=dict(kind="events",context=rt.word(b,0x6cc94+80),timer=rt.word(dll,0x20a52+418),
+                     workspace=rt.modem_workspace(dll,0x8ce00000),components=["NET_DLL"])
+            fix.update({0x377c:0x4f2664f6,0x3780:0xd00165c3,0x3784:0x6cf6402b,
+                        0x3788:"net_return",0x6b528:"final"})
+        elif modem:
             from reload_modem import modem_sites, launcher_probes, slot_literals
             net = modem_sites(b, fix, events)
             if not net and slot_literals(b):
                 probes = launcher_probes(b)
+                if (source==WSB_ID and name=="GINRESET.BIN" and
+                        identity=="fc6e3e1cccdce8051f82fcbcdbf5f2190965b36907a2de542a7f750088ea8bb1"):
+                    kinds.append("reset module")
                 need(probes and kinds and data is None and link_base(b)==APP,
                      "Uncovered modem access in "+name)
                 need(not set(probes).intersection(fix), "Launcher probe conflict")
@@ -210,14 +274,20 @@ def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
             need(not net or data is None, "Separate raw edits from network modules")
             # UT US checks the cable in its bootstrap, before UTDC.BIN runs.
             # Keep this in the module plan so a return boot repeats the fix.
-            if identity == UT_BOOT:
+            if identity == UT_BOOT and source in (UT_ID,WSB_ID):
                 need(0xb8 not in fix and b[0xb8:0xbc] == bytes.fromhex("03881189"),
                      "Unexpected UT cable check")
                 rgb = b[:0xb8] + bytes.fromhex("02c8118b") + b[0xbc:]
                 need(sha(rgb) == "d0fcf8dff1d6729156fc10a25639d969f952ad73a664f1e15b571057a0dcdda0",
                      "UT RGB bootstrap differs from SCIF")
                 fix[0xb8] = rt.word(rgb, 0xb8)
-                kinds.append("UT RGB")
+                kinds.append("UT RGB" if source==UT_ID else "WSB RGB")
+        if modem and source==WSB_ID and name=="WSB2K2.BIN":
+            need(identity=="f6ceea9a4ce3b3895e13084263818b2a139b8bdf9de1899633f518dff5b36aaa"
+                 and net and rt.word(b,0xb5fa0)==0x8c04bed0 and rt.word(b,0xb1e40)==0x8c0c236c
+                 and not ({0xb5fa0,0xb1e40} & fix.keys()), "Unexpected WSB menu callbacks")
+            fix.update({0xb5fa0:"wsb_menu",0xb1e40:"wsb_keyboard"})
+            kinds.append("WSB menu service")
         if name != disc.boot and not fix and data is None:
             continue
         if data is not None:
@@ -256,7 +326,12 @@ def plan(disc, replacements, modem=False, events=False, dreamkey_return=False):
     need(not modem or any(r["network"] for r in rows), "No supported network modules")
     need(modem or replacements, "Empty plan")
     need(rows[0]["kinds"] or len(rows)==1, "No way to reach secondary modules")
-    return dict(source=sha(ip+disc.get(disc.boot)), rows=rows, loaders=sorted(loaders), gin=gin)
+    result = dict(source=source, rows=rows, loaders=sorted(loaders), gin=gin)
+    if modem and result["source"]==Q3_ID:
+        quake_lan(disc, result)
+    if modem and result["source"]==BO_ID:
+        bomber_lan(disc, result)
+    return result
 
 
 def render(m):
@@ -284,8 +359,62 @@ def render(m):
     return "\n".join(out)
 
 
+BO_ID = "15e2b234a7d7a0c8d22fb8f3cb8c545b855b706395681b3192ce2a37689fad1f"
+
+
+def bomber_lan(disc, m):
+    """Retain the game setup utilities and use NexGenDcLan for gameplay."""
+    game=m["rows"][0]
+    b=disc.get(game["name"])
+    need(sha(b)=="a05630d7b4aed49894f2ae68abd8f0276bfd0ac12415e5ad1457296059f2a5f8"
+         and game["network"]["context"]==0x8c3c2444, "Unknown Bomberman Online")
+    sites=[s for s in game["sites"] if s["value"] not in ("opened","dte_close","dte_event","final")]
+    for off, expected, target in (
+            (0x8c7d8,0x8c1e960c,"bomber_adapter"), (0x8c940,0x8c1e960c,"bomber_adapter"),
+            (0x8ca30,0x8c1e960c,"bomber_adapter"),
+            (0x121c94,0x8c0f71ac,"bomber_dhcp_flags"),
+            (0x1b3d28,0x8c16a608,"lan_open"), (0x1b3d2c,0x8c16a72e,"lan_close"),
+            (0x1b3d34,0x8c16a7bc,"lan_kick"), (0x15a8bc,0x8c175820,"lan_send"),
+            (0x15ab20,0x8c175820,"lan_send"), (0x15a9fc,0x8c1757f8,"lan_buffer"),
+            (0x1d7e98,0x8c209a24,"lan_complete"), (0x1f9538,0x8c20aca4,"quake_final")):
+        need(rt.word(b,off)==expected, "Bomberman LAN preimage")
+        sites.append(dict(offset=off,before=b[off:off+4].hex(),value=target,edit=False))
+    # Both BBA validators skip the IP check for DHCP, then reject its empty
+    # subnet mask (error 10). Extend those same branches past the mask check.
+    # Keep the gateway, proxy, PPPoE and fixed-address checks intact.
+    for off, before, destination in ((0x8c53c, "0989", 0x8c566), (0x8c9f4, "0d89", 0x8cab4)):
+        need(b[off-2:off+2] == bytes.fromhex("02c8"+before), "Bomberman BBA settings branch")
+        branch = struct.pack("<H", 0x8900 | ((destination-off-4)//2))
+        sites.append(dict(offset=off,before=before,value=branch.hex(),edit=True))
+    game.update(sites=sorted(sites,key=lambda s:s["offset"]),network={"kind":"bo_lan"})
+
+
+Q3_ID = "e2972c0101f080bc2017c7a4fce1bc055a648b80fcf610e9c53bafb15882fed7"
+Q3_GAME = "42b40b4f2e94b56f16d81fbb132987a48f231a5d02962d0498e8e5a917cdd5ae"
+
+
+def quake_lan(disc, m):
+    """Keep GINSU and slot isolation. Route the US LAN provider through Maple."""
+    need(m["source"]==Q3_ID and len(m["rows"])==3, "Unexpected Quake III launcher")
+    intro, game = m["rows"][1:]
+    need(intro["sha256"]=="c8d4ea08a23a21023ddd368dcae7750fe4322afa73815c4eca8351e9f49d535b"
+         and game["sha256"]==Q3_GAME, "Unknown Quake III executable")
+    b = disc.get(game["name"])
+    sites = [s for s in game["sites"] if s["value"] in ("modem_id","reset_latch","modem_identity")]
+    need(len(sites)==3 and game["network"]["context"]==0x8c53b168, "Unknown slot probes")
+    for off, expected, target in (
+            (0x41dd0,0x8c0bc124,"present"), (0x41dd4,0x8c0bc1ee,"present"),
+            (0xff75c,0x8c0bd0c0,"lan_open"), (0xff760,0x8c0bd1e6,"lan_close"),
+            (0xff768,0x8c0bd274,"lan_kick"), (0xad374,0x8c0bc5f8,"lan_send"),
+            (0xad5d8,0x8c0bc5f8,"lan_send"), (0xad4b4,0x8c0bc5d0,"lan_buffer"),
+            (0x110ad4,0x8c12919c,"lan_complete"), (0x118cb0,0x8c12a41c,"quake_final")):
+        need(rt.word(b,off)==expected, "Quake III LAN preimage")
+        sites.append(dict(offset=off, before=b[off:off+4].hex(), value=target, edit=False))
+    game.update(sites=sorted(sites,key=lambda s:s["offset"]),network={"kind":"q3_lan"})
+
+
 def compile_plan(m, label):
-    need(not (any(r["sha256"] == UT_BOOT for r in m["rows"]) and
+    need(not (m["source"]==UT_ID and
               any(r["network"] for r in m["rows"])),
          "UT networking requires reload.py --ut-bba")
     title = label.encode("ascii")
@@ -294,10 +423,23 @@ def compile_plan(m, label):
         path = Path(tmp)
         (path/"reload_plan.h").write_text(render(m))
         flags = ["-DRELOAD_RETURN"] if any("DreamKey return" in r["kinds"] for r in m["rows"]) else []
-        if any(r["network"] for r in m["rows"]):
+        if any("Planetweb low-copy" in r["kinds"] for r in m["rows"]):
+            flags.append("-DPLANETWEB_COPY")
+        flags.extend(f"-D{k}={v:#x}" for k,v in m.get("vc",{}).items())
+        if m["source"]==Q3_ID and any(r["network"] for r in m["rows"]):
+            need(m["rows"][-1]["network"]=={"kind":"q3_lan"}, "Use Quake III broadband")
+            flags.append("-DRELOAD_LAN")
+        elif m["source"]==BO_ID and any(r["network"] for r in m["rows"]):
+            need(m["rows"][0]["network"]=={"kind":"bo_lan"}, "Use Bomberman broadband")
+            flags.extend(["-DRELOAD_LAN","-DRELOAD_BO"])
+        elif any(r["network"] for r in m["rows"]):
             from reload_modem import render_modem
             (path/"bindings.h").write_text(render_modem(m["rows"]))
             flags.append("-DRELOAD_MODEM")
+            if m["source"]==WSB_ID:
+                flags.append("-DWSB_MENU")
+            if m["source"] in OVERLAY_MODEM:
+                flags.append("-DNET_OVERLAY")
         subprocess.run(["sh-elf-gcc", "-m4-single-only", "-ml", "-Os", "-ffreestanding",
                         "-fno-builtin", "-fno-common", "-nostdlib", "-I.",
                         *flags, "-Wl,--defsym,m2w_low=1,-T,"+str(HERE/"runtime.ld"),
@@ -403,7 +545,7 @@ def ut_package(path):
          "_dte_open" not in sy, "Invalid broadband resident")
     m.update(gdi=str(path),source=identity.hex(),span=end-BASE,resident_sha256=sha(code))
     return m,struct.pack("<4sIII32s32s48s",b"MRL1",len(app),128+len(code),m["entry"]-BASE,
-                         identity,hashlib.sha256(code).digest(),b"Unreal Tournament US - Broadband + RGB")+code
+                         identity,hashlib.sha256(code).digest(),b"Unreal Tournament US - BBA + RGB TX4")+code
 
 
 def main():
@@ -438,7 +580,7 @@ def main():
                 need(name not in edits and f.stat().st_size<=MAX,"Duplicate or oversized edit")
                 edits[name]=f.read_bytes()
     disc=Disc(args.gdi.resolve())
-    if args.ut_bba or (args.modem and sha(disc.get(disc.boot))==UT_BOOT):
+    if args.ut_bba or (args.modem and sha(disc.read(45000,32768)+disc.get(disc.boot))==UT_ID):
         need(not args.files and not args.dreamkey_return,"UT broadband requires a stock disc without edits")
         print("Building UT broadband gameplay + RGB. Modem options and custom labels do not apply.")
         m,blob=ut_package(args.gdi)

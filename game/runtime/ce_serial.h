@@ -10,6 +10,9 @@ static Pending reading,writing;
 // The shim retains this private modem workspace until CLOSE is acknowledged.
 static unsigned ce_handle,ce_line;
 static void ce_start(void){
+#ifdef CE_RX6
+    serial_version=6;open_misses=0;
+#endif
     if(!(session=(session+1)&65535))session=1;
     rx.r=rx.w=tx.r=tx.w=seq=op=closing=0;
     reading.data=writing.data=0;
@@ -54,9 +57,12 @@ static void ce_close(void){
     ce_handle=ce_line=0;
     ce_hangup();
 }
-static U ce_poll(U *request,U *response){
-    if(!state && ce_handle && ce_line)ce_start();
+// Drain newly arrived bytes and refill acknowledged space before computing credit.
+static void ce_transfer(void){
     ce_move(&reading,&rx,0);
     ce_move(&writing,&tx,1);
+}
+static U ce_poll(U *request,U *response){
+    if(!state && ce_handle && ce_line)ce_start();
     return ce_frame(request,response);
 }

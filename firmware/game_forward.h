@@ -1,7 +1,7 @@
 // Dedicated LAN address. Consume every packet for this identity before lwIP
 // can match a local listener. No socket or port translation for game traffic.
 #pragma once
-static int game_forward(struct pbuf *p,struct netif *input){
+static int forward_packet(struct pbuf *p,struct netif *input,bool private_frame){
     bool out=input==&serial_net;
     if(!out && input!=game_lan)return 0;
     uint8_t h[80]={0};
@@ -49,18 +49,33 @@ static int game_forward(struct pbuf *p,struct netif *input){
         }
         goto done;
     }
-    b=pbuf_alloc(PBUF_IP,len,PBUF_RAM);
-    if(!b || pbuf_copy_partial(p,b->payload,len,ihl)!=len)goto done;
+    // Only eth_input supplies an exclusive contiguous PBUF_RAM with link
+    // headroom. Reuse it for the transport payload and outbound IP header.
+    // Ordinary lwIP input may be shared, chained or short on headroom.
+    if(private_frame && out && p->ref==1 && p->len==total && !p->next){
+        if(pbuf_remove_header(p,ihl))goto done;
+        b=p;p=NULL;
+    }else{
+        b=pbuf_alloc(PBUF_IP,len,PBUF_RAM);
+        if(!b || pbuf_copy_partial(p,b->payload,len,ihl)!=len)goto done;
+    }
     if((proto==IP_PROTO_TCP || u[6] || u[7]) &&
        inet_chksum_pseudo(b,proto,len,&src,&dst))goto done;
     ip_addr_t remote=out?dst:src;
     if(out)src=game_ip;else dst=console;
+    uint32_t target=out?redirect_to(dst.addr,dport,proto):0;
+    if(out && proto==6 && afo_lobby(&dst,dport) && afo_server.addr!=lwip_htonl(0x92b987b3u))
+        target=afo_server.addr;
+    // Private replacement servers are reachable only via the selected tunnel.
+    if(target && (compat_private(target) || target==game_ip.addr ||
+       !direct_unicast(&(ip_addr_t){.addr=target}))){fixes.blocked++;goto done;}
     unsigned payload=len;
     if(proto==IP_PROTO_TCP){
         struct tcp_hdr *t=b->payload;
         unsigned flags=TCPH_FLAGS(t),th=TCPH_HDRLEN_BYTES(t);
         if(th<20 || th>len)goto done;
         payload-=th;
+        if(out)gamespy_syn(b->payload,len);
         // Track redirects only. Normal flows, including inbound opens,
         // are independent of the size of the translation table.
         if(out){
@@ -70,14 +85,12 @@ static int game_forward(struct pbuf *p,struct netif *input){
             bool forced_dns=eth_active && bba_force && dport==53 && !ip_addr_cmp(&dst,&resolver);
             translate|=forced_dns;
 #endif
-#ifdef M2W_VPN
-            translate|=peer && vpn.ready && dport==vpn_rules.r[0].port &&
-                dst.addr==lwip_htonl(vpn_rules.r[0].from);
-#endif
+            translate|=target!=0;
             if(translate){
                 const char *why=NULL;
                 nat_flow *f=nat_lookup(true,&dst,sport,dport,flags,t->seqno,&why);
                 if(!f)goto done;
+                if(target){f->remote.addr=target;fixes.redirect++;}
 #ifdef M2W_BBA
                 if(forced_dns)f->remote=resolver;
 #endif
@@ -88,16 +101,22 @@ static int game_forward(struct pbuf *p,struct netif *input){
             const char *why=NULL;
             nat_flow *f=nat_lookup(false,&src,sport,dport,flags,t->seqno,&why);
             if(f){
-                src=f->original;
+                src=f->original;fixes.reverse++;
                 if(flags&TCP_ACK)f->established=true;
                 if(flags&TCP_RST)f->wan_port=0;
                 else if(afo_lobby(&src,sport))afo_replied=true;
             }
         }
+        if(!out && dport==5011)compat_in(b->payload,len,ihl,proto,src.addr,dst.addr);
         t->chksum=0;t->chksum=inet_chksum_pseudo(b,proto,len,&src,&dst);
     }else{
         if(u[4]*256u+u[5]!=len)goto done;
         payload-=8;
+        if(target)dst.addr=compat_tuple(true,dst.addr,sport,dport,proto,target);
+        if(!out){
+            if(reply_ports)src.addr=compat_tuple(false,src.addr,dport,sport,proto,0);
+            if(dport==12079)compat_in(b->payload,len,ihl,proto,src.addr,dst.addr);
+        }
 #ifdef MAPLE_DCNOW
         if(out && dport==53 && dc_enabled)dc_query((const uint8_t*)b->payload+8,payload);
 #endif
@@ -129,8 +148,17 @@ static int game_forward(struct pbuf *p,struct netif *input){
             lobby_send(&dst,dport,sport,!pbuf_memcmp(b,8,"\\status\\",8),TIMING_US);
 #endif
     }
+    if(out && sport>=2300 && sport<=2400)observe_port(sport,proto);
     err_t rc=out?ip4_output_if_src(b,&src,&dst,64,h[1],proto,game_lan):
                  send_console(b,&src,h[1],proto);
+#ifdef M2W_VPN
+    if(out && rc==ERR_OK && peer && vpn_game_session)
+        panel_game_send(false,proto,u,len);
+#endif
+#ifdef MAPLE_DCNOW
+    if(out && rc==ERR_OK && !(proto==IP_PROTO_UDP && sport==68 && dport==67))
+        dc_traffic(active);
+#endif
 #ifdef M2W_TIMING
     if(out && proto==IP_PROTO_UDP && timing_enabled && rc==ERR_OK){
         if(timing.matched)timing_add(LT_UDP_OUT,TIMING_US-timing.input_stamp);
@@ -149,6 +177,9 @@ static int game_forward(struct pbuf *p,struct netif *input){
     }
 done:
     if(b)pbuf_free(b);
-    pbuf_free(p);
+    if(p)pbuf_free(p);
     return 1;
+}
+static int game_forward(struct pbuf *p,struct netif *input){
+    return forward_packet(p,input,false);
 }

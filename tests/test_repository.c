@@ -164,6 +164,47 @@ static void services(void){
     free(data);
     puts("PC service transfer, device storage, wrong credentials, 8 VPN slots, interrupted writes and fallback verified");
 }
+#define COMPAT_MAX 24
+typedef struct {uint32_t from,to;uint16_t port;uint8_t proto;} redirect_rule;
+#include "redirect_list.h"
+#include "mbedtls/sha256.h"
+
+static bool cache_fits(void){return true;}
+static redirect_rule restored[COMPAT_MAX];
+static unsigned restored_count;
+static void rule_publish(const redirect_rule *r,unsigned n){
+    restored_count=n;memcpy(restored,r,n*sizeof *r);
+}
+#include "redirect_cache.h"
+static void redirect_tests(void){
+    redirect_rule sample[COMPAT_MAX]={0};
+    char body[]="172.17.18.2 146.185.135.179 9500\n172.17.1.1 146.185.135.179 9500 udp\n";
+    char http[512];
+    int n=snprintf(http,sizeof http,"HTTP/1.1 200 OK\r\nContent-Length: %zu\r\nServer: test\r\n\r\n%s",strlen(body),body);
+    assert(rule_http(http,n,sample)==2 && sample[1].proto==17 && sample[0].from==0xac111202);
+    n=snprintf(http,sizeof http,"HTTP/1.1 200 OK\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
+    assert(!rule_http(http,n-1,sample));
+    char *bad[]={"", "1.2.3.4 127.0.0.1 9500\n", "1.2.3.4 10.1.2.3 9500\n",
+                 "1.2.3.4 9.8.7.6 65536\n", "1.2.3.4 9.8.7.6 9500 x\n",
+                 "1.2.3.4 9.8.7.6 9500\n1.2.3.4 9.8.7.6 9500\n"};
+    for(unsigned i=0;i<sizeof bad/sizeof *bad;i++){
+        strcpy(http,bad[i]);assert(!rule_text(http,strlen(http),sample));
+    }
+    memset(flash,255,sizeof flash);flash[PACKAGE_END-4096]=77;
+    assert(rule_save(sample,2));unsigned first=rule_slot;
+    int before=writes;assert(rule_save(sample,2) && writes==before);
+    sample[0].port=7777;
+    loader_seen=1;assert(!rule_save(sample,2));loader_seen=0;
+    fail=writes+1;assert(!rule_save(sample,2));fail=0;
+    assert(rule_save(sample,2) && rule_slot!=first);
+    flash[rule_slot+121]^=1;
+    rule_slot=rule_generation=0;rule_restore();
+    assert(rule_slot==first && restored_count==2 && restored[0].port==9500);
+    assert(flash[PACKAGE_END-4096]==77);
+    assert(rule_save(sample,2));
+    rule_slot=rule_generation=0;rule_restore();assert(restored[0].port==7777);
+    puts("Redirect HTTP framing, validation, flash wear, interrupted update and recovery passed");
+}
 int main(void){
-    packages();services();migration();return 0;
+    packages();services();migration();redirect_tests();return 0;
 }

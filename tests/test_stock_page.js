@@ -50,6 +50,7 @@ async function run(cancel,damage,exit=false){
     await new Promise(setImmediate);
     assert(!fields.editor.disabled && !fields.save.disabled);
     fields.bba.value='1';fields.dns.value='192.0.2.3';fields.advanced.onclick();window.onhashchange();
+    assert.equal(fields.gamespy.checked,true);fields.gamespy.checked=false;
     fields.debug.checked=true;fields.debughost.value='192.0.2.21';
     fields.dual.checked=true;fields.dual.onchange();
     assert(!fields.upload.hidden);
@@ -75,7 +76,7 @@ async function run(cancel,damage,exit=false){
     fields.dcnow.checked=true;fields.dcname.value='Test';fields.dcemail.value='test@example.org';
     await fields.save.onclick();
     assert.equal(saved.dcnow,'1');assert.equal(saved.dcname,'Test');assert.equal(saved.dcemail,'test@example.org');
-    assert.equal(saved.bba,'1');assert.equal(saved.token,token);assert.equal(saved.dns,'192.0.2.3');
+    assert.equal(saved.gamespy,'0');assert.equal(saved.bba,'1');assert.equal(saved.token,token);assert.equal(saved.dns,'192.0.2.3');
     assert.equal(saved.debughost,'192.0.2.21');assert.equal(saved.debug,'1');
     assert.equal(step,damage?0:cancel?168:336);
     if(!damage)assert.equal(crypto.createHash('sha256').update(Buffer.concat(sectors)).digest('hex'),

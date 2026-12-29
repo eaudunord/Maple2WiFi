@@ -1,5 +1,8 @@
-// openMenu loads this program after selecting the game slot.
+// openMenu selects a game slot first. The standalone CD-R prompts for a swap.
 #include <kos.h>
+#ifdef M2W_BOOT_DISC
+#include <dc/fs_iso9660.h>
+#endif
 #include <malloc.h>
 #include <arch/cache.h>
 #include <dc/vmu_pkg.h>
@@ -13,7 +16,11 @@ static void line(unsigned row,const char *s){
 }
 static void show(const char *s){
     vid_clear(8,16,32);
+#ifdef M2W_BOOT_DISC
+    line(0,"Maple2WiFi / Retail disc test 01");
+#else
     line(0,"Maple2WiFi / Packages 03 / WinCE");
+#endif
     line(2,s);
 }
 static void stop(const char *s){

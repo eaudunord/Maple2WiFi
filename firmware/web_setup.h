@@ -7,6 +7,9 @@
 #include "hardware/structs/watchdog.h"
 #include "lwip/etharp.h"
 
+static unsigned setup_stamp,web_open;
+static int dismissed;
+static int setup_busy(void);
 #include "setup_pages.h"
 #ifdef M2W_DUAL_BOOT
 #include "dual_boot.h"
@@ -48,7 +51,7 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
     if(c->stock_offset){pbuf_free(p);return web_close(c,1);}
 #endif
     unsigned n=p->tot_len;
-    if(loader_seen || err || c->used+n>=sizeof c->data || web->action){
+    if(setup_busy() || err || c->used+n>=sizeof c->data || web->action){
         pbuf_free(p);return web_close(c,1);
     }
     pbuf_copy_partial(p,c->data+c->used,n,0);c->used+=n;
@@ -90,7 +93,7 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
 }
 static err_t web_accept(void *arg,struct tcp_pcb *pcb,err_t e){
     if(!pcb)return ERR_MEM;
-    if(!loader_seen && !e && ip4_addr_netcmp(&pcb->remote_ip,netif_ip4_addr(web->net),netif_ip4_netmask(web->net))){
+    if(!setup_busy() && !e && ip4_addr_netcmp(&pcb->remote_ip,netif_ip4_addr(web->net),netif_ip4_netmask(web->net))){
         for(int i=0;i<3;i++){
             web_client *c=&web->clients[i];
             if(c->pcb)continue;
@@ -161,14 +164,25 @@ static const char *profile_boot(void){
 }
 static int setup_button(void){
     uint32_t now=sys_now();
-    if(loader_seen || now-sample_at<50)return 0;
+    if(setup_busy() || now-sample_at<25)return 0;
     sample_at=now;
     bool down=setup_switch_down();
-    int event=setup_gesture(&held,now,down,loader_seen);
+    int event=front_event(&held,now,down,web_open);
+    dcnet_holding=held.prompt && held.down;
+    dcnet_prompt=held.prompt?(held.down?3-(now-held.since)/1000:5-(now-held.opened)/1000):0;
     setup_seconds=held.down && !held.fired?(now-held.since)/1000:0;
+    if(event==BUTTON_DCNET){
+        dcnet_enabled=!dcnet_enabled;
+        region_reset(dcnet_enabled);
+        dbg_event(dcnet_enabled?"ROUTE_DCNET":"ROUTE_NORMAL",IP_ADDR_ANY,0,0,0,0,0);
+        return 0;
+    }
+    if(event==BUTTON_CANCEL){dismissed=1;return 0;}
+    // Close a pending offer before entering the blocking setup UI.
+    if(event && ota.waiting && !ota.size && ota.index==OTA_CHECK)ota_stop("SETUP");
     return event;
 }
-static int web_cancel(void){return loader_seen || recovery;}
+static int web_cancel(void){return setup_busy() || recovery || dismissed;}
 static void web_wait(unsigned ms){
     uint32_t start=sys_now();
     while(!web_cancel() && sys_now()-start<ms){
@@ -202,13 +216,18 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
         tcp_close(pcb);return WEB_STOP;
     }
     tcp_accept(web->listen,web_accept);
-    memset(screen,0,sizeof screen);
-    label(0,1,mode==WEB_AP?"JOIN WI-FI":"LAN SETUP");
-    if(ssid){label(1,1,ssid);label(2,1,"KEY");label(2,27,password);}
-    else label(2,1,"5 MINUTES");
-    label(4,1,"HTTP");label(4,33,web->host);
-    label(6,1,"PIN");label(6,33,web->pin);
-    pending=true;while(panel_flush()){}
+    if(ssid){
+        memset(screen,0,sizeof screen);
+        panel_center(0,"JOIN WI-FI");panel_center(1,ssid);
+        label(2,1,"KEY");label(2,27,password);
+        panel_center(4,web->host);label(6,1,"PIN");label(6,33,web->pin);
+        panel_center(7,"TAP TO EXIT");pending=true;
+    }else{
+        char note[22];
+        snprintf(note,sizeof note,"WEB SETUP   PIN %.4s",web->pin);
+        panel_progress(web->host,note,"5 MIN  -  TAP TO EXIT");
+    }
+    while(panel_flush()){}
     uint32_t start=sys_now();
     while(!web_cancel() && web_active(web->action,sys_now()-start)){
         web_wait(2);

@@ -13,6 +13,7 @@
 #include "setup_form.h"
 #define BOOT_TBYB_AND_UPDATE_FLAG_BUY_PENDING 1
 typedef struct {unsigned tbyb_and_update_info;} boot_info_t;
+static int setup_busy(void);
 static int loader_seen,cache_victim_ready=1,layout=1,fail,writes;
 static struct {int trial,waiting,size;} ota;
 static int ota_layout_ok(boot_info_t *boot){boot->tbyb_and_update_info=0;return layout;}
@@ -32,6 +33,7 @@ static int cache_write(unsigned off,const uint8_t *p,unsigned n){
     return 1;
 }
 #include "stock_image.h"
+static int setup_busy(void){return loader_seen;}
 #include "stock_upload.h"
 static unsigned failures;
 static const char *send_step(unsigned step,int corrupt){

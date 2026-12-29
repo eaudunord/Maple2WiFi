@@ -2,7 +2,7 @@
 
 ## Reproduce the survey
 
-Use a trusted local GDI manifest from the [compatibility scanner](COMPATIBILITY.md) with a modules mapping for each disc. Use matching generated driver.h and catalog.h from a [shared loader build](../BUILD.md). Run from the repository root, substituting the build directory and local inputs.
+Use a trusted local GDI manifest from the [compatibility scanner](COMPATIBILITY.md). Each entry needs `title`, `family`, `source` (the GDI path) and `modules` (a mapping of filenames to roles). An empty mapping selects the automatic checks below. Use matching generated driver.h and catalog.h from a [shared loader build](../BUILD.md). Run from the repository root, substituting the build directory and local inputs.
 
 ```sh
 cc -O2 -Igame/shared -Ibuild/shared tools/layout_probe.c -o build/layout_probe

@@ -16,7 +16,8 @@ gcc "${flags[@]}" -DSYS_LIGHTWEIGHT_PROT=0 -DMAPLE_DIRECT -DTEST_VJ -Wl,--wrap=i
   -o "$out/test"
 M2W_PAP_CASE=1 "$out/test"
 "$out/test" "$@"
-gcc "${flags[@]}" -DSYS_LIGHTWEIGHT_PROT=0 -DMAPLE_DIRECT -DLWIP_NETIF_LOOPBACK=1 -DLWIP_HAVE_LOOPIF=1 \
+M2W_COMBINED_HANGUP=1 "$out/test" "$@"
+gcc "${flags[@]}" -DSYS_LIGHTWEIGHT_PROT=0 -DMAPLE_DIRECT -DM2W_BBA -DLWIP_NETIF_LOOPBACK=1 -DLWIP_HAVE_LOOPIF=1 \
   -I firmware -I "$src/include" -I "$lw/contrib/ports/unix/port/include" \
   tests/test_tunnel.c "$src"/core/*.c "$src"/core/ipv4/*.c "$src"/netif/ethernet.c "$src"/netif/ppp/*.c \
   -o "$out/tunnel"

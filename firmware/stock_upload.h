@@ -19,7 +19,7 @@ static void stock_clear(void){
 }
 static int stock_ready(void){
     boot_info_t info;
-    return !loader_seen && cache_victim_ready && !ota.trial && !ota.waiting &&
+    return !setup_busy() && cache_victim_ready && !ota.trial && !ota.waiting &&
         !ota.size && ota_layout_ok(&info) &&
         !(info.tbyb_and_update_info & BOOT_TBYB_AND_UPDATE_FLAG_BUY_PENDING);
 }
@@ -71,7 +71,7 @@ static const char *stock_step(unsigned step,uint8_t *p,unsigned n){
         if(memcmp(hash,stock->hashes[i],32))return "CHANGED";
         unsigned off=DUAL_STOCK+i*4096;
         if(memcmp(cache_at(off),p,n)){
-            if(loader_seen || !cache_write(off,NULL,4096) || loader_seen ||
+            if(setup_busy() || !cache_write(off,NULL,4096) || setup_busy() ||
                 !cache_write(off,p,n) || memcmp(cache_at(off),p,n))return "FLASH";
         }
         if(++stock->next==2*STOCK_COUNT)return dual_stock_ok()?"DONE":"FLASH";

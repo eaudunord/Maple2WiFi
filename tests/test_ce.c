@@ -23,6 +23,19 @@ static int exercise(void){
     CHECK(!ce_open(storage,1023));
     CHECK(ce_open(storage+1,1024) && !ce_open(storage+1,1024));
     for(U i=0;i<sizeof src;i++)src[i]=(B)(i*37+7);
+    // A complete reply must satisfy a pending read before the next
+    // request is encoded. Both queues can reuse space in this same poll.
+    CHECK(ce_poll(request,response)==3);
+    response[0]=0x02e0c081;response[1]=request[1];response[2]=0x01000001;
+    CHECK(ce_begin(&writing,src,704));
+    CHECK(ce_poll(request,response)==51 && writing.done==512 && credit==192);
+    CHECK(ce_begin(&reading,dst,192));
+    response[0]=0x32e0c081;response[1]=request[1];response[2]=0x02c00001;
+    for(U i=3;i<51;i++)response[i]=0x12345678;
+    CHECK(ce_poll(request,response)==51);
+    CHECK(reading.done==192 && !reading.data && dst[0]==0x12 && dst[191]==0x78);
+    CHECK(rx.r==rx.w && credit==192 && writing.done==704 && !writing.data);
+    ce_start();
     CHECK(ce_begin(&writing,src,sizeof src));
     CHECK(!ce_begin(&writing,src,1));
     rx_allowed=0;
