@@ -97,6 +97,8 @@ static void packet(unsigned id,int port,unsigned n,unsigned server,const uint8_t
     assert(rx_count==old+1);udp_remove(s);
 }
 // Build an IP packet on a simulated NIC and inject its bytes into Wi-Fi.
+static const char *test_udp="peer";
+static unsigned test_udp_bytes=4;
 static void from_wifi(const ip_addr_t *src,uint16_t sport,uint16_t dport,bool tcp){
     struct netif sim={0};
     sim.output=capture;sim.mtu=1500;
@@ -105,7 +107,7 @@ static void from_wifi(const ip_addr_t *src,uint16_t sport,uint16_t dport,bool tc
     extern int to_game_ip;
     if(to_game_ip)dst=&game_ip;
 #endif
-    struct pbuf *b=pbuf_alloc(PBUF_IP,tcp?20:12,PBUF_RAM);
+    struct pbuf *b=pbuf_alloc(PBUF_IP,tcp?20:8+test_udp_bytes,PBUF_RAM);
     assert(b);
     memset(b->payload,0,b->len);
     if(tcp){
@@ -115,9 +117,9 @@ static void from_wifi(const ip_addr_t *src,uint16_t sport,uint16_t dport,bool tc
         t->chksum=inet_chksum_pseudo(b,IP_PROTO_TCP,20,src,dst);
     }else{
         struct udp_hdr *u=b->payload;
-        u->src=lwip_htons(sport);u->dest=lwip_htons(dport);u->len=lwip_htons(12);
-        memcpy((uint8_t*)b->payload+8,"peer",4);
-        u->chksum=inet_chksum_pseudo(b,IP_PROTO_UDP,12,src,dst);
+        u->src=lwip_htons(sport);u->dest=lwip_htons(dport);u->len=lwip_htons(b->len);
+        memcpy((uint8_t*)b->payload+8,test_udp,test_udp_bytes);
+        u->chksum=inet_chksum_pseudo(b,IP_PROTO_UDP,b->len,src,dst);
     }
     assert(ip4_output_if_src(b,src,dst,64,0,tcp?IP_PROTO_TCP:IP_PROTO_UDP,&sim)==ERR_OK);
     pbuf_free(b);

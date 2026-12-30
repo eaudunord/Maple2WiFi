@@ -112,6 +112,7 @@ int main(int argc,char **argv){
     printf("Tunnel tx %u rx %u drops %u\n",vpn.tx,vpn.rx,vpn.drops);
     assert(rx_count==1 && vpn.tx==1 && vpn.rx==1);
     assert(active==1 && vpn_game_session==active);
+    assert(!strcmp(game_route(active),"VPN"));
     udp_remove(s);
     unsigned before=fixes.corrected;
     dc_tcp(1,expected_udp,3290,4500,TCP_SYN|TCP_PSH,7,0);
@@ -127,6 +128,7 @@ int main(int argc,char **argv){
     assert(vpn_game_session==active);
     assert(dc_tcp(1,remote,1031,15204,TCP_SYN,4,0));
     assert(!vpn_game_session && vpn.ready);
+    assert(!strcmp(game_route(active),"DIRECT"));
     dc_tcp(1,expected_udp,1032,15204,TCP_SYN,5,0);
     assert(vpn_game_session==active);
     assert(dc_tcp(1,remote,1031,15204,TCP_ACK|TCP_PSH,6,43));

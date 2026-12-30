@@ -82,6 +82,13 @@ static unsigned web_session(struct netif *normal,int mode){
 }
 static void setup_run(struct netif *normal,int mode){
     if(!panel_addr || setup_busy())return;
+#ifdef M2W_FEEDS
+    if(gh.job)feed_end("Stopped");
+    if(fetch.running)rule_finish(3000);
+    if(ota.waiting)ota_stop("SETUP");
+    memset(fw_choices,0,sizeof fw_choices);memset(ld_choices,0,sizeof ld_choices);
+    local_probe=0;ld_ready=0;feed_offer=0;feed_status="Ready to check";
+#endif
     setup_stamp=ota_maple_us;web_open=1;dismissed=0;
     const lan_settings original=lan;
     while(!setup_busy()){
@@ -89,6 +96,32 @@ static void setup_run(struct netif *normal,int mode){
         web=calloc(1,sizeof *web);
         if(!web)break;
         unsigned action=web_session(normal,mode);
+#ifdef M2W_FEEDS
+        if(!web_cancel() && action==WEB_LOADER_SD){
+            panel_message("CHECKING LOADER","KEEP POWER ON");
+            int ok=ld_import();
+            panel_message(ok?"LOADER INSTALLED":"LOADER REJECTED","RESTARTING");
+            watchdog_reboot(0,0,2200);
+            for(;;)sleep_ms(1000);
+        }
+        if(!web_cancel() && (action==WEB_RESTORE || action==WEB_IMPORT)){
+            panel_message("RESTORING SETTINGS","KEEP POWER ON");
+            int ok=action==WEB_IMPORT?legacy_import():backup_run(0);
+            panel_message(ok?"RESTORE COMPLETE":"RESTORE FAILED","RESTARTING");
+            watchdog_reboot(0,0,3000);
+            for(;;)sleep_ms(1000);
+        }
+        if(!web_cancel() && action==WEB_FACTORY){
+            panel_message("FACTORY RESET","KEEP POWER ON");
+            int ok=feed_reset();
+            panel_message(ok?"RESET COMPLETE":"RESET FAILED","RESTARTING");
+            watchdog_reboot(0,0,2000);
+            for(;;)sleep_ms(1000);
+        }
+        if(!web_cancel() && action==WEB_PAIR_APPLY && local_probe==2){
+            local_probe=3;probe_start=ota.check_at=sys_now();
+        }else local_probe=0;
+#endif
         if(!web_cancel() && (action==WEB_SAVE || action==WEB_SERVICES)){
             panel_message("SAVING CONFIG","DO NOT POWER OFF");
             if(!setup_busy()){
@@ -123,7 +156,7 @@ static void setup_run(struct netif *normal,int mode){
         upload_reset();
         mbedtls_platform_zeroize(web,sizeof *web);free(web);web=NULL;
         if(setup_busy() || (!recovery && action!=WEB_FORCE_AP))break;
-        mode=recovery?WEB_RECOVER:WEB_AP;
+        mode=WEB_AP;
     }
     web_open=0;
     panel_message("SETUP CLOSED","RESUMING");
@@ -139,6 +172,6 @@ static void setup_idle(struct netif *n){
 #ifdef RULE_HOST
         if(fetch.running)rule_finish(2000);
 #endif
-        setup_run(n,event==10?WEB_RECOVER:WEB_LAN);
+        setup_run(n,event==10?WEB_AP:WEB_LAN);
     }
 }

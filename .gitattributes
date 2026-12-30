@@ -2,3 +2,7 @@
 *.dcp binary
 *.uf2 binary
 *.m2w binary
+*.bin binary
+*.idx binary
+*.lz4 binary
+*.zip binary

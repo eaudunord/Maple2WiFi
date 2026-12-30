@@ -58,3 +58,9 @@ dnat-cache.txt
 server.list
 **/M2W/
 !/firmware/Maple2WiFi.uf2
+!/device-public.pem
+!/firmware-public.pem
+!/firmware/*.bin
+!/patches/*.bin
+!/packages/*.m2w
+!/releases/Maple2WiFi-Beta-5.zip

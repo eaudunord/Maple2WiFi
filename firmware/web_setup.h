@@ -18,6 +18,9 @@ static int setup_busy(void);
 #include "setup_ui.h"
 #include "service_upload.h"
 #include "service_copy.h"
+#include "settings_backup.h"
+#include "wifi_wizard.h"
+#include "feed_setup.h"
 static void web_dhcp(void *ctx,struct udp_pcb *pcb,struct pbuf *p,const ip_addr_t *src,u16_t port){
     unsigned n=p->tot_len;
     if(port==68 && n<=sizeof web->packet){
@@ -59,8 +62,8 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
     char *body=NULL;
     int kind=web_request(c->data,c->used,web->host,&body);
     if(!kind && c->used<sizeof c->data-1)return ERR_OK;
-    if(kind==1 || kind==5){
-        const char *asset=kind==1?setup_html:setup_js;
+    if(kind==1 || kind==5 || kind==6){
+        const char *asset=kind==1?setup_html:kind==5?setup_js:setup_extra;
         if(tcp_write(pcb,asset,strlen(asset),TCP_WRITE_FLAG_COPY)!=ERR_OK)return web_close(c,1);
         tcp_output(pcb);
         return web_close(c,0);
@@ -83,7 +86,9 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
         if(!rc && ++web->failures>=5)action=WEB_STOP;
         snprintf(out,cap,rc==2?"M2W-STAGED":rc?"M2W-NEXT":"M2W-REJECT");
     }
-    else if(kind==2 && web_form(body,&fields))action=web_submit(&fields,out,cap);
+    else if(kind==2 && web_form(body,&fields)){
+        action=web_submit(&fields,out,cap);
+    }
     else snprintf(out,cap,"Invalid request.");
     mbedtls_platform_zeroize(&fields,sizeof fields);
     if(tcp_write(pcb,web->page,strlen(web->page),TCP_WRITE_FLAG_COPY)!=ERR_OK)return web_close(c,1);
@@ -125,41 +130,16 @@ static const char *profile_boot(void){
     if(!sd_device_key(key))return "KEY SECTOR BUSY";
     int mounted=sd_mount();
     card_present=mounted;
-    const char *err=NULL;
-    if(mounted){
-        profile_card=!web_missing(SD_INI);
-        if(!profile_card && (!web_missing(sd_names[0]) || !web_missing(sd_names[1]) ||
-            !web_missing(net_paths[0]) || !web_missing(net_paths[1]) ||
-            !web_missing(WEB_TMP) || !web_missing(WEB_OLD)))err="CHECK CARD FILES";
-        char flag[10]={0};
-        if(profile_card && sd_read_file(COPY_FILE,flag,9)>0){
-            flag[strcspn(flag,"\r\n")]=0;
-            copy_requested=!strcmp(flag,"COPY");
-            memset(flag,0,sizeof flag);
-        }
-        if(!err && sd_read_file("0:/M2W/SETUP.TXT",flag,9)>0){
-            flag[strcspn(flag,"\r\n")]=0;
-            if(!strcmp(flag,"AP"))setup_flag=WEB_AP;
-            if(!strcmp(flag,"LAN"))setup_flag=WEB_LAN;
-            if(setup_flag && f_unlink("0:/M2W/SETUP.TXT")!=FR_OK)setup_flag=0;
-        }
-    }
-    int found=err?0:profile_read(key);
-    if(!profile_card && !err){
-        sd_addr("46.101.91.123",settings.dns);sd_addr("146.185.135.179",settings.afo);
-        service_load(&settings,key);
-    }
-    mbedtls_platform_zeroize(key,sizeof key);
+    // Settings always come from internal storage, including with a blank card.
+    profile_card=0;
     sd_unmount();
-    if(err)return err;
+    int found=profile_read(key);
+    sd_addr("46.101.91.123",settings.dns);sd_addr("146.185.135.179",settings.afo);
+    service_load(&settings,key);
+    mbedtls_platform_zeroize(key,sizeof key);
     if(found<0)return "PROFILE READ ERROR";
-    if(profile_card){
-        err=sd_load();
-        if(!err)profile_capture(&networks.slots[networks.selected],&settings);
-        return err;
-    }
     if(found)profile_apply(&settings,&networks.slots[networks.selected]);
-    else {setup_blank=1;profile_card=mounted;}
+    else setup_blank=1;
     return NULL;
 }
 static int setup_button(void){
@@ -202,6 +182,14 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     struct netif *n=web->net;
     if(mode!=WEB_AP && (ip4_addr4(netif_ip4_addr(n))==98 ||
        (lan.mode==LAN_STATIC && !memcmp(netif_ip4_addr(n),lan.ip,4))))return WEB_STOP;
+#ifdef M2W_FEEDS
+    web->legacy=web->has_backup=0;
+    if(card_present && sd_mount()){
+        web->legacy=!web_missing(SD_INI);
+        web->has_backup=!web_missing(BACKUP_FILE)||!web_missing(BACKUP_OLD);
+        sd_unmount();
+    }
+#endif
     web->mode=mode;web->action=0;web->token[0]=0;
 #ifdef M2W_DUAL_BOOT
     web->capable=1;web->installed=dual_stock_ok();web->dual=dual_enabled();
@@ -231,6 +219,13 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     uint32_t start=sys_now();
     while(!web_cancel() && web_active(web->action,sys_now()-start)){
         web_wait(2);
+        if(survey.state==1 || survey.state==2)survey_poll();
+        if(web->backup==1 && !web_cancel())web->backup=backup_run(1)?2:3;
+        if(gh.job)feed_poll(mode==WEB_LAN && !web_cancel());
+        if(local_probe==1){
+            if(sys_now()-probe_start>5000)ota_stop("NO OFFER");
+            else ota_poll(n,1);
+        }
         if(mode!=WEB_AP && (!netif_is_link_up(n) ||
            memcmp(netif_ip4_addr(n),web->lease,4))){
             web->action=WEB_STOP;break;
@@ -257,6 +252,9 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     }
 #ifdef M2W_DUAL_BOOT
     stock_clear();
+    if(gh.job)feed_end("Setup closed");
+    if(local_probe==1)ota_stop("SETUP CLOSED");
+    if(web->action!=WEB_PAIR_APPLY)local_probe=0;
 #endif
     tcp_close(web->listen);
     for(int i=0;i<3;i++)if(web->clients[i].pcb)web_close(&web->clients[i],1);
@@ -311,31 +309,6 @@ static int web_static(void){
     }
     return 0;
 }
-static const char *web_commit(int blank){
-    uint8_t key[32];
-    int len=web_ini(sd_text,sizeof sd_text,&web->next);
-    if(!len || !sd_mount())return "CHECK SD CARD";
-    if(blank){
-        FRESULT r=f_mkdir("0:/M2W");
-        if((r!=FR_OK && r!=FR_EXIST) || !web_missing(SD_INI) ||
-           !web_missing(sd_names[0]) || !web_missing(sd_names[1]))return "CHECK CARD FILES";
-    }
-    if(!web_missing(WEB_TMP) || !web_missing(WEB_OLD))return "CHECK INI BACKUP";
-    if(!sd_write_file(WEB_TMP,sd_text,len,0) ||
-       sd_read_file(WEB_TMP,web->page,sizeof web->page)!=len || memcmp(web->page,sd_text,len))
-        return "INI WRITE ERROR";
-    const char *err=sd_import(key,&web->next,len);
-    mbedtls_platform_zeroize(key,sizeof key);
-    if(err)return err;
-    if(!blank && f_rename(SD_INI,WEB_OLD)!=FR_OK)return "INI BACKUP ERROR";
-    if(f_rename(WEB_TMP,SD_INI)!=FR_OK){
-        if(!blank)f_rename(WEB_OLD,SD_INI);
-        return "INI RENAME ERROR";
-    }
-    if(!blank && f_unlink(WEB_OLD)!=FR_OK)return "CHECK INI BACKUP";
-    return NULL;
-}
-
 static const char *web_persist(void){
     uint8_t key[32];
 #ifdef M2W_DUAL_BOOT
@@ -345,15 +318,17 @@ static const char *web_persist(void){
     networks.selected=web->slot;
     profile_capture(&networks.slots[web->slot],&web->next);
     const char *err=NULL;
-    if(profile_card){
-        err=web_commit(setup_blank);
-        if(!err && !profile_write(key))err="PROFILE WRITE ERROR";
-        sd_unmount();
-        if(!err)err=sd_load();
-    }else if(!service_edit(&web->next,key))err="SERVICE WRITE ERROR";
+    if(!service_edit(&web->next,key))err="SERVICE WRITE ERROR";
     else if(!profile_write(key))err="FLASH SAVE ERROR";
 #ifdef M2W_DUAL_BOOT
     if(!err && !dual_configure(web->dual))err="BOOT SETTING ERROR";
+    if(!err){
+        feed_record next=feeds;
+        next.github=web->github;next.first=web->priority;
+        next.bulk=web->bulk;sources=web->prefs;
+        next.automatic=(web->autoarm?1:web->next.ota?2:0)|(web->autold?4:0);
+        if(!feed_save(next,NULL))err="SOURCE SAVE ERROR";
+    }
 #endif
     mbedtls_platform_zeroize(key,sizeof key);
     return err;

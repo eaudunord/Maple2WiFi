@@ -1,3 +1,6 @@
+#include <stdatomic.h>
+#define M2W_LOADER_BUS
+static atomic_uint boot_seq,boot_source,boot_release;
 #define main ppp_test_main
 #include "test_direct.c"
 #undef main
@@ -14,6 +17,17 @@ int main(int argc,char **argv){
     assert(!exchange_frame(q,12,1000));
     direct_poll(desired,1000);
     assert(online && network_up && eth_active && !peer);
+    char status[128];
+    assert(connection_line(status,sizeof status,1) && strstr(status,"route=DIRECT loader=unknown"));
+    boot_seq=1;
+    assert(!connection_line(status,sizeof status,2));
+    boot_release=2;boot_source=2;boot_seq=2;
+    assert(!connection_line(status,8,3));
+    assert(connection_line(status,sizeof status,4) && strstr(status,"loader=2 loader_source=pico"));
+    assert(!connection_line(status,sizeof status,5));
+    assert(connection_line(status,sizeof status,10004));
+    boot_release=1;boot_source=1;boot_seq=4;
+    assert(connection_line(status,sizeof status,10005) && strstr(status,"loader=1 loader_source=bundled"));
     assert(exchange_frame(q,12,2000)==12 && reply[11]==3);
     if(argc==3){
         FILE *f=fopen(argv[1],"rb");assert(f);

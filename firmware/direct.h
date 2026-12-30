@@ -60,6 +60,7 @@ static struct {
     bool supported, in_flight, delivered, quiet;
 } watch;
 #include "compat.h"
+static const char *game_route(unsigned id);
 #include "debug_udp.h"
 #ifdef MAPLE_DCNOW
 #include "dcnow.h"
@@ -99,7 +100,7 @@ static void reply_udp(void *arg,struct udp_pcb *sock,struct pbuf *p,
     udp_arrived=TIMING_US;
 #endif
     uint32_t now=sys_now();
-    bool trace=!ip_addr_isany(&dbg.host);
+    bool trace=log_card || !ip_addr_isany(&dbg.host);
     bool delivered=false;
     if(trace && !m->dns_proxy && m->source==AFO_PORT)dbg.rx++;
     if(sock!=m->socket || !network_up || p->tot_len>1472)goto out;
@@ -182,11 +183,11 @@ int maple_input(struct pbuf *p,struct netif *input){
     if(network_up && p->tot_len>=20 && pbuf_get_at(p,9)==IP_PROTO_TCP)
         return nat_tcp(p,input);
     if(input!=&serial_net){
-        if(afo_active && !ip_addr_isany(&dbg.host) && input==netif_default &&
+        if(afo_active && (log_card || !ip_addr_isany(&dbg.host)) && input==netif_default &&
            p->tot_len>=28 && pbuf_get_at(p,9)==IP_PROTO_UDP)dbg_input(p);
         return 0;
     }
-    bool trace=!ip_addr_isany(&dbg.host);
+    bool trace=log_card || !ip_addr_isany(&dbg.host);
     bool logged=false;
     uint8_t hdr[68]={0};
     unsigned n=pbuf_copy_partial(p,hdr,sizeof(hdr),0),ihl=(hdr[0]&15)*4;
@@ -320,6 +321,15 @@ static bool hangup_byte(uint8_t c,uint32_t now){
     return false;
 }
 #include "tunnel.h"
+static const char *game_route(unsigned id){
+    if(!id || id!=active)return "IDLE";
+    if(tunnel.state==T_DATA)return tunnel.dcnet?"DCNET":"RAW";
+    if(!network_up || tunnel.state || dcnet_enabled)return "IDLE";
+#ifdef M2W_VPN
+    if(vpn_game_session==id && vpn.ready)return "VPN";
+#endif
+    return "DIRECT";
+}
 #ifdef M2W_SPLIT
 #include "game_forward.h"
 #endif

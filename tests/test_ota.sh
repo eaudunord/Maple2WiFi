@@ -25,6 +25,23 @@ gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FI
 gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' -DM2W_SD_CONFIG -DM2W_DUAL_BOOT \
     "$repo/tests/test_ota.c" -Ltls/library -lmbedcrypto -o dual_device
 M2W_DUAL_BOOT=1 M2W_SD_CONFIG=1 PYTHONPATH="$repo" python3 -B "$repo/tests/test_ota.py" ./dual_device
+gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' -DM2W_SD_CONFIG -DM2W_DUAL_BOOT -DM2W_FEEDS \
+    "$repo/tests/test_ota.c" -Ltls/library -lmbedcrypto -o preview_device
+M2W_DUAL_BOOT=1 M2W_SD_CONFIG=1 PYTHONPATH="$repo" python3 -B "$repo/tests/test_ota.py" ./preview_device
+if [[ -n "${M2W_LOADER:-}" ]]; then
+    gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"'         "$repo/tests/test_loader.c" -Ltls/library -lmbedcrypto -o test_loader
+    ./test_loader "$M2W_LOADER"
+fi
+if [[ -n "${M2W_FEED_SITE:-}" ]]; then
+    gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \
+        "$repo/tests/test_device_feed.c" -Ltls/library -lmbedcrypto -o test_device_feed
+    read -r magic gen fw rollback size app patch undo bytes disc digest < "$M2W_FEED_SITE/device.txt"
+    if [[ "$magic" == M2W2 ]]; then
+        ./test_device_feed "$M2W_FEED_SITE/device.txt" "$M2W_FEED_SITE/firmware/$app.bin"
+    else
+        ./test_device_feed "$M2W_FEED_SITE/device.txt" "$M2W_FEED_SITE/packages/$digest.m2w" "$M2W_FEED_SITE/firmware/$app.bin"
+    fi
+fi
 
 for test in test_dcnow test_dc_profile test_repository test_setup_session; do
     gcc -O2 -I. -I"$repo/firmware" -I"$sdk/lib/mbedtls/include" '-DMBEDTLS_CONFIG_FILE="vpn_tls.h"' \

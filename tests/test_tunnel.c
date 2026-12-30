@@ -134,6 +134,7 @@ int main(void){
         if(!i)tunnel_resolved(NULL,&ip,tag);
         poll_for(50);
         assert(remote && tunnel.dcnet && !peer && tunnel.state==T_DATA && received==sizeof data);
+        assert(!strcmp(game_route(active),"DCNET"));
         assert(used(&down)==16);take(&down,buf,16);
         assert(!memcmp(buf,"CONNECT 115200\r\n",16));
         assert(tcp_write(remote,"~A~",3,TCP_WRITE_FLAG_COPY)==ERR_OK);
@@ -163,6 +164,7 @@ int main(void){
     up.head=up.tail=CAP-1;
     put(&up,frame,1);poll_for(20);
     assert(remote && tunnel.tap && tunnel.state==T_DATA && !network_up);
+    assert(!strcmp(game_route(active),"DCNET"));
     assert(received==8 && !memcmp(captured,"\x06\0DCNET\1",8) && used(&up)==1 && !used(&down));
     put(&up,frame+1,1515);put(&up,frame,1516);poll_for(50);
     assert(received==3040 && !used(&up));

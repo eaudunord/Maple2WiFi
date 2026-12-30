@@ -61,7 +61,7 @@ static void panel_state(uint32_t now,int status,unsigned id){
         return;
     }
     if(setup_seconds){
-        panel_progress("WEB SETUP",setup_seconds<3?"HOLD 3S FOR SETUP":"RELEASE FOR SETUP","HOLD 10S FOR AUTO");
+        panel_progress("WEB SETUP",setup_seconds<3?"HOLD 3S FOR SETUP":"RELEASE FOR SETUP","HOLD 10S FOR AP");
         return;
     }
 #endif
@@ -97,6 +97,9 @@ static void panel_state(uint32_t now,int status,unsigned id){
     }
 #endif
 #ifdef M2W_DCNET_REGIONS
+    if(dev_enabled(now)){
+        panel_progress(dev_client?"DCLOAD ACTIVE":"DCLOAD READY",ip4addr_ntoa(&game_ip),"LAN ONLY");return;
+    }
     if(dcnet_enabled && !connected){
         char note[22];
         switch(regions.phase){
@@ -119,14 +122,10 @@ static void panel_state(uint32_t now,int status,unsigned id){
     }
 #endif
     if(live){
-        const char *route="DIRECT",*kind="MODEM " MODEM_RATE;
+        const char *route=game_route(id),*kind="MODEM " MODEM_RATE;
 #ifdef M2W_BBA
         if(eth_active)kind="BROADBAND";
 #endif
-#ifdef M2W_VPN
-        if(vpn_game_session==id && vpn.ready && !tunnel.state)route="VPN";
-#endif
-        if(tunnel.state && tunnel.dcnet)route="DCNET";
         panel_live(route,kind,rates);return;
     }
     if(connected && tunnel.state){

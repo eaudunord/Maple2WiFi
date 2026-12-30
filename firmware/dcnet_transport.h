@@ -68,7 +68,7 @@ static struct {
 } tap_trace;
 static unsigned tap_word(const uint8_t *p){return 256u*p[0]+p[1];}
 static void tap_observe(const uint8_t *f,unsigned n,bool rx){
-    if(tap_trace.count>=32 || ip_addr_isany(&dbg.host) || n<14)return;
+    if(tap_trace.count>=32 || (!log_card && ip_addr_isany(&dbg.host)) || n<14)return;
     const char *kind=rx?"TAP_RX":"TAP_TX";
     unsigned type=tap_word(f+12),msg=0,match=0;
     if(type==0x806)kind=rx?"TAP_ARP_RX":"TAP_ARP_TX";

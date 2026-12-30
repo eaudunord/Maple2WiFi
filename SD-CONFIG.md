@@ -4,19 +4,19 @@
 
 ## Change your Wi-Fi network
 
-While disconnected from online play, hold the yellow button for **three seconds** and release it. On a phone or computer connected to the same network, open the address on the adapter screen. Enter the four-digit PIN and select **Log in**.
+While disconnected from online play, hold the front button for **three seconds** and release it. On a phone or computer connected to the same network, open the address on the adapter screen. Enter the four-digit PIN and select **Log in**.
 
-Under **LAN Settings**, choose a network slot. Pick an empty one to keep your current network. Enter the new Wi-Fi name and password and choose **Save and restart**. You can store up to four networks. The selected one is used at startup.
+In the build 5 test firmware, select a network profile. Pick an empty one to keep your current network. Choose **Search for networks**, select a network, choose **Next**, enter its password and choose **Finish**. You can store up to four networks. The selected one is used at startup.
 
-If you can't reach the old network, hold the yellow button for **ten seconds**. This temporarily starts first-time setup and keeps your saved networks. If Ethernet is connected, unplug it first to use the temporary Wi-Fi network.
+If you can't reach the old network, hold the front button for **ten seconds**. This temporarily starts first-time setup and keeps your saved networks. If Ethernet is connected, unplug it first to use the temporary Wi-Fi network.
 
-**Save and restart** saves changes from both pages. **Exit without saving** discards them. Tap the yellow button to close setup without saving. Setup also closes after five minutes or when the loader or a network session starts. You can reopen it after disconnecting.
+**Save and restart** saves changes from both pages. **Exit without saving** discards them. Tap the front button to close setup without saving. Setup also closes after five minutes or when the loader or a network session starts. You can reopen it after disconnecting.
 
 The screen shows the game title, connection type and upload and download speeds in kilobits per second. Open setup to see the Pico address and PIN. Dreamcast Settings lists the Dreamcast LAN address, the MAC address shared with the Pico on the LAN and the virtual broadband adapter MAC.
 
 ## DCNet for modem and broadband games
 
-Enable DCNet **before launching the game from openMenu**. Double-tap the yellow button while offline. When **Use DCNet?** or **Use normal routing?** appears, start holding the button within five seconds. Keep holding for three seconds while the screen counts down. Release early to cancel. The screen shows discovery, three rounds of latency tests and the selected region. Wait for **Ready**. If you launch early, the adapter uses the best reply so far or the default server.
+Enable DCNet **before launching the game from openMenu**. Double-tap the front button while offline. When **Use DCNet?** or **Use normal routing?** appears, start holding the button within five seconds. Keep holding for three seconds while the screen counts down. Release early to cancel. The screen shows discovery, three rounds of latency tests and the selected region. Wait for **Ready**. If you launch early, the adapter uses the best reply so far or the default server.
 
 Choose DHCP and automatic DNS in broadband games where available. DCNet handles the game's network, including address assignment and DNS. The Pico skips local game redirects, port forwarding, VPN routing and DCNow reporting for this session. DCNet receives your game traffic over an unencrypted connection. Use dedicated game credentials.
 
@@ -51,7 +51,7 @@ The driver recognizes ASIX AX88772 variants and AX88179. The USB identifiers are
 
 Start with **DHCP**. Your router gives the adapter an address automatically. Keep the Dreamcast address free for games. If another device already uses it, choose a free address under **Static IP / manual port forwarding**. Keep it outside the range your router assigns automatically. Saving tests the address and router connection.
 
-Under **Advanced > Game compatibility**, leave **GameSpy connection fix** enabled unless you are troubleshooting. Some routers reject the way older games open a connection. The fix removes the extra push flag from those requests for modem and broadband games. It applies to the selected network profile. On an SD card, `gamespy_fix=0` disables it and `gamespy_fix=1` enables it. Existing profiles default to enabled.
+Under **Advanced > Game compatibility**, leave **GameSpy connection fix** enabled unless you are troubleshooting. Some routers reject the way older games open a connection. The fix removes the extra push flag from those requests for modem and broadband games. It applies to the selected network profile. In the legacy SD import format, `gamespy_fix=0` disables it and `gamespy_fix=1` enables it. Existing profiles default to enabled.
 
 Select **DHCP + UPnP** if you want the adapter to request temporary forwards for the game you launch. The router must allow the adapter to request ports for the Dreamcast address. If you see a conflict or your router refuses, check its existing rules. For manual forwarding, use the **Dreamcast address**. Keep the adapter's settings and patch server private.
 
@@ -73,7 +73,7 @@ Games using the broadband adapter normally keep their own static address or DNS 
 
 ## Where settings are saved
 
-A configured Pico2Maple card takes priority. Otherwise the adapter can use its own memory. The setup page shows where changes will be saved. Removing the card does not copy its settings. Power off before inserting or removing it.
+Build 5 always uses internal settings. Use **Advanced > Backup and restore** to import existing SD profiles or restore an encrypted backup from this Pico. See the [hardware guide](SETTINGS-TEST.md). Earlier public builds can give card settings priority. Power off before inserting or removing it.
 
 Use setup only on a trusted network. The browser connection uses HTTP. Keep the card, backups and logs private. Dreamcast Now sharing is optional. Leave it off if you don't want to send presence information.
 

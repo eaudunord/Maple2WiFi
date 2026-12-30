@@ -171,7 +171,11 @@ static void eth_one(void){
 #ifdef MAPLE_DCNOW
     // First complete guest frame (including DHCP or static ARP). Do not
     // consume or manufacture a reply until setup completes or fails open.
+#ifdef M2W_DCLOAD
+    if(active!=dev_token && dc_hold(active))return;
+#else
     if(dc_hold(active))return;
+#endif
 #endif
 #ifdef M2W_TIMING
     timing_input(t+len+1,1);

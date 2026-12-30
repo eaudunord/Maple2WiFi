@@ -1,0 +1,15 @@
+{
+  "format": "M2WLD001",
+  "generation": 1,
+  "release": 2,
+  "rollback": false,
+  "bytes": 178988,
+  "sha256": "e9704a7606abcf4e49a1249e5a65fe71c03cc313558cded660b8193fd27473c3",
+  "mode_offset": 172528,
+  "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/loader/42d5d271a8a384f9941f0cb0276ec1b448785b70ae6537a73204682edfae48ab.lz4",
+  "compressed_bytes": 123529,
+  "compressed_sha256": "42d5d271a8a384f9941f0cb0276ec1b448785b70ae6537a73204682edfae48ab",
+  "signature": "147c3e73301e3f399c1459e7f19d2d6d1158d7e418465b710346598a26c6e2a731b22188bad4f8f7f4e03d1c4a6db3787ea3895aa7f76c70e847904032ef7ed0",
+  "tag": "v0.5.0-beta.5",
+  "min_firmware": 0
+}

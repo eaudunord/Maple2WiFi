@@ -1,4 +1,4 @@
-"""Receive Maple2WiFi diagnostics. Optionally serve a paired patch directory."""
+"""Receive Maple2WiFi diagnostics and optionally host a public HTTP source."""
 import argparse
 import hashlib
 from datetime import datetime
@@ -155,7 +155,11 @@ def main(port=47980):
     parser.add_argument("--patches", type=Path, help="Paired bundle directory. Omit for logging only.")
     parser.add_argument("--package-dir", type=Path, help="Use this folder for .m2w files only (requires --patches)")
     parser.add_argument("--ota", type=Path, help="Paired firmware queue folder (requires --patches)")
+    parser.add_argument("--http-site", type=Path, help="Public source directory exported by patch_http.py")
+    parser.add_argument("--http-port", type=int, default=8080)
     args = parser.parse_args()
+    if args.http_site and not args.http_site.is_dir():
+        parser.error("--http-site must be an existing directory")
     firmware = None
     if args.ota and not args.patches:
         parser.error("--ota requires --patches")
@@ -174,6 +178,14 @@ def main(port=47980):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind((str(args.bind), port))
         sock.settimeout(1)
+        if args.http_site:
+            from patch_http import Files, ThreadingHTTPServer
+            from threading import Thread
+            http = ThreadingHTTPServer((str(args.bind), args.http_port), Files)
+            http.site = args.http_site.resolve()
+            http.pico = str(args.pico)
+            Thread(target=http.serve_forever, daemon=True).start()
+            print(f"HTTP source http://{args.bind}:{http.server_port}/ for {args.pico}")
         args.logs.mkdir(parents=True, exist_ok=True)
         path = args.logs / datetime.now().strftime("Maple2WiFi-%Y%m%d-%H%M%S-%f.log")
         print(f"Listening on {args.bind}:{sock.getsockname()[1]} UDP for {args.pico}. Stop with Ctrl+C.")

@@ -1,0 +1,899 @@
+[
+  {
+    "file": "4x4Evolution.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/bb9f7dbeda59e0ed7a87935fc99c26f5e63fac5fdb9524f3e47db6b61b733bc3.bin",
+    "format": "MWP1",
+    "disc_sha256": "bb9f7dbeda59e0ed7a87935fc99c26f5e63fac5fdb9524f3e47db6b61b733bc3",
+    "boot_bytes": 1705984,
+    "label": "4x4 Evolution - WinCE RX224",
+    "bytes": 4122,
+    "sha256": "003e4223930fee86a6b0b62606bbeb06b922b9fb7a620b5dcb185eb37be25586",
+    "writes": [
+      {
+        "offset": 664739,
+        "bytes": 1
+      },
+      {
+        "offset": 665459,
+        "bytes": 1
+      },
+      {
+        "offset": 1361920,
+        "bytes": 3956
+      },
+      {
+        "offset": 1592740,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "73ebfbacb09b53b1f13f35b9a5f002893f9d06baccd8231332a651064b756516",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/4x4Evolution.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "AlienFrontOnline.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/5490069636437e30a5b22e78353414ac5a5a739b3d4a4d147bbc7a2bff89ef1e.bin",
+    "format": "MRL1",
+    "disc_sha256": "5490069636437e30a5b22e78353414ac5a5a739b3d4a4d147bbc7a2bff89ef1e",
+    "boot_bytes": 2307169,
+    "label": "Alien Front Online US - experimental",
+    "bytes": 3624,
+    "sha256": "ff9caba6dbf75dec7e340350081d8398bc3e3ce7137a518ae5a0947f7924a3fe",
+    "payload_bytes": 3496,
+    "entry": "0x8c0045fc",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/AlienFrontOnline.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "BombermanOnline.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/15e2b234a7d7a0c8d22fb8f3cb8c545b855b706395681b3192ce2a37689fad1f.bin",
+    "format": "MRL1",
+    "disc_sha256": "15e2b234a7d7a0c8d22fb8f3cb8c545b855b706395681b3192ce2a37689fad1f",
+    "boot_bytes": 2543588,
+    "label": "Bomberman Online US - BBA TX4 DHCP DNS",
+    "bytes": 4416,
+    "sha256": "01d6a8318a6244ebb96e9108e85274acf99dab46d593895a3b8f6b2abf8fe707",
+    "payload_bytes": 4288,
+    "entry": "0x8c004c7c",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/BombermanOnline.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "ChuChuRocket.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/a6eb61e09961432cc671c05f1157a7d7acba06f54265fff9cb3190aee519a5b1.bin",
+    "format": "MRL1",
+    "disc_sha256": "a6eb61e09961432cc671c05f1157a7d7acba06f54265fff9cb3190aee519a5b1",
+    "boot_bytes": 1532256,
+    "label": "ChuChu Rocket US - game + browser DTR",
+    "bytes": 4644,
+    "sha256": "202bac8fa83a0a5cf75a8d1d422e9964566a1a458ef2789c705b94c3aa58ab43",
+    "payload_bytes": 4516,
+    "entry": "0x8c0048a4",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/ChuChuRocket.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "CuldceptII.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/48ec39bd2583218e5548d69f844dc8795d7800b48ce9b5dc4e8ef1dae5f50be6.bin",
+    "format": "MWP1",
+    "disc_sha256": "48ec39bd2583218e5548d69f844dc8795d7800b48ce9b5dc4e8ef1dae5f50be6",
+    "boot_bytes": 3265188,
+    "label": "Culdcept II JP - BBA",
+    "bytes": 6344,
+    "sha256": "1471545b9b0924fe468cfcd14db0d5970ac7a29ce857c864316b343397b6157f",
+    "writes": [
+      {
+        "offset": 52,
+        "bytes": 4
+      },
+      {
+        "offset": 4096,
+        "bytes": 6196
+      }
+    ],
+    "patched_boot_sha256": "ac8a205de3ff04470b564d11187627b3b4aac0886cb95a6c14eb5d28e4415eb0",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/CuldceptII.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "DaytonaUSA.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/df595930565f664e31536e5811773a72203fbb92321a1d8c2bb88ee2e3305cf7.bin",
+    "format": "MRL1",
+    "disc_sha256": "df595930565f664e31536e5811773a72203fbb92321a1d8c2bb88ee2e3305cf7",
+    "boot_bytes": 2010720,
+    "label": "Daytona USA US - menu + DAYNET + browser",
+    "bytes": 4520,
+    "sha256": "022c6374db729652c523ded537e1241fdc215ed87ff6c97f6d4aebf95e8c9956",
+    "payload_bytes": 4392,
+    "entry": "0x8c0047c0",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/DaytonaUSA.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "F355Challenge.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/033893d8072eb4e1c702f5f55328338cc93e4411911ac0d90ee8f34d81ede179.bin",
+    "format": "MWP1",
+    "disc_sha256": "033893d8072eb4e1c702f5f55328338cc93e4411911ac0d90ee8f34d81ede179",
+    "boot_bytes": 1601268,
+    "label": "F355 Challenge US",
+    "bytes": 12180,
+    "sha256": "e650d864a166751d6eaac90bbd138f421fc363319e8369d243247162adbffa99",
+    "writes": [
+      {
+        "offset": 80,
+        "bytes": 4
+      },
+      {
+        "offset": 16384,
+        "bytes": 3736
+      },
+      {
+        "offset": 32768,
+        "bytes": 8156
+      },
+      {
+        "offset": 694032,
+        "bytes": 4
+      },
+      {
+        "offset": 696760,
+        "bytes": 4
+      },
+      {
+        "offset": 696784,
+        "bytes": 4
+      },
+      {
+        "offset": 848664,
+        "bytes": 4
+      },
+      {
+        "offset": 902776,
+        "bytes": 4
+      },
+      {
+        "offset": 1103208,
+        "bytes": 4
+      },
+      {
+        "offset": 1103212,
+        "bytes": 4
+      },
+      {
+        "offset": 1103216,
+        "bytes": 4
+      },
+      {
+        "offset": 1135764,
+        "bytes": 4
+      },
+      {
+        "offset": 1136528,
+        "bytes": 4
+      },
+      {
+        "offset": 1245804,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "b1eb82f9987face222bbc45064f978dbb7887dd475def01358eb26ff872a97c3",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/F355Challenge.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "GolfShiyouyo2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/764f9f4d4edb0dde9ed781cd29e7ffa8b08706a29c825f90371b72f313fde10c.bin",
+    "format": "MWP1",
+    "disc_sha256": "764f9f4d4edb0dde9ed781cd29e7ffa8b08706a29c825f90371b72f313fde10c",
+    "boot_bytes": 2319652,
+    "label": "Golf Shiyouyo 2 JP",
+    "bytes": 4344,
+    "sha256": "61c688c8fc9456ba99843d431dc44785e4c96d58f0db49174f286ab0b4b99820",
+    "writes": [
+      {
+        "offset": 52,
+        "bytes": 4
+      },
+      {
+        "offset": 1561088,
+        "bytes": 4196
+      }
+    ],
+    "patched_boot_sha256": "bc41b2013f5d7deec25b84f01085215475da03d8b73c55e4ddd5306fcb4235e3",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/GolfShiyouyo2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "GundamDisc1.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/be7d0e208e47cedf9ef2acd3154bf2fc6dfa7486ac8be5064d1d6116e31491c8.bin",
+    "format": "MRL1",
+    "disc_sha256": "be7d0e208e47cedf9ef2acd3154bf2fc6dfa7486ac8be5064d1d6116e31491c8",
+    "boot_bytes": 2490737,
+    "label": "Gundam Federation vs Zeon JP Disc 1",
+    "bytes": 3692,
+    "sha256": "3d22d5188a472e08ee48bd9a3984a96efa476261767afd569e26b45c1ea40006",
+    "payload_bytes": 3564,
+    "entry": "0x8c004600",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/GundamDisc1.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "GundamDisc2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/8e53e17dd5648c881005593cfb6dd173ae04a203f9ecbbe480b59390334510ce.bin",
+    "format": "MRL1",
+    "disc_sha256": "8e53e17dd5648c881005593cfb6dd173ae04a203f9ecbbe480b59390334510ce",
+    "boot_bytes": 3127089,
+    "label": "Gundam Federation vs Zeon JP Disc 2",
+    "bytes": 3692,
+    "sha256": "824b39b03b36a6d73364b96e986acc546cd3edc53031418ae19bbcb15d1bc019",
+    "payload_bytes": 3564,
+    "entry": "0x8c004600",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/GundamDisc2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "HundredSwords.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/ac2997a911cf45c87aa5a423782c15d20570ccf199b9268adb9dda1d1ba078b2.bin",
+    "format": "MWP1",
+    "disc_sha256": "ac2997a911cf45c87aa5a423782c15d20570ccf199b9268adb9dda1d1ba078b2",
+    "boot_bytes": 2273280,
+    "label": "Hundred Swords - modem 04 + server",
+    "bytes": 4376,
+    "sha256": "4a744aaf447648a3a6fb8d4167c7d760cff918f6cce65dae114a43cd8c3d5d7a",
+    "writes": [
+      {
+        "offset": 641532,
+        "bytes": 64
+      },
+      {
+        "offset": 644644,
+        "bytes": 6
+      },
+      {
+        "offset": 664739,
+        "bytes": 1
+      },
+      {
+        "offset": 665459,
+        "bytes": 1
+      },
+      {
+        "offset": 1325056,
+        "bytes": 3828
+      },
+      {
+        "offset": 1337344,
+        "bytes": 288
+      },
+      {
+        "offset": 1555876,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "604381dd7b705eae8aa33c8ae047a90b8a297b5a2e81659c75be8b410293a629",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/HundredSwords.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "JetGrindRadio.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/ef583c8a2dfcb0361f0249476c2ef604bc70f61c0134997004b2c0024ca0fdbd.bin",
+    "format": "MRL1",
+    "disc_sha256": "ef583c8a2dfcb0361f0249476c2ef604bc70f61c0134997004b2c0024ca0fdbd",
+    "boot_bytes": 3075648,
+    "label": "Jet Grind Radio US - browser",
+    "bytes": 4256,
+    "sha256": "8c27bfb3566f333d59346ad0176c8aa48640c1d1b9d7c069baf018809309a88f",
+    "payload_bytes": 4128,
+    "entry": "0x8c004760",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/JetGrindRadio.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "NBA2K2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/a7bf16ab5fafd3b426e5d772775e0e974a85fce39a5b5d5935c99ce4ca5bec0b.bin",
+    "format": "MRL1",
+    "disc_sha256": "a7bf16ab5fafd3b426e5d772775e0e974a85fce39a5b5d5935c99ce4ca5bec0b",
+    "boot_bytes": 3309092,
+    "label": "NBA 2K2 US",
+    "bytes": 4396,
+    "sha256": "e58680430f2c0ac8e8d5ed3a9367ce079c696c091996fb5e5cec168c073db78a",
+    "payload_bytes": 4268,
+    "entry": "0x8c00476c",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/NBA2K2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "NextTetris.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/7564f810218b1eaf9223dc1be6a7a05f81d6d08173cbfd0e458b8c6ae5d1c84e.bin",
+    "format": "MWP1",
+    "disc_sha256": "7564f810218b1eaf9223dc1be6a7a05f81d6d08173cbfd0e458b8c6ae5d1c84e",
+    "boot_bytes": 1978368,
+    "label": "Next Tetris - WinCE modem 02",
+    "bytes": 3994,
+    "sha256": "0a78c37d9ae343fc84b4564bf8fea2ac84a19f1968da8d89284a76cdbee1b7aa",
+    "writes": [
+      {
+        "offset": 709795,
+        "bytes": 1
+      },
+      {
+        "offset": 710515,
+        "bytes": 1
+      },
+      {
+        "offset": 1398784,
+        "bytes": 3828
+      },
+      {
+        "offset": 1629604,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "7a73f2b77b7b6ca2dbc0c8304ceebf3060dc24b9893880676d6114c227f3705e",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/NextTetris.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "NFL2K2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/272c55db539884489d0ec5301eb58b74dfbda7607d5b522e55519bf764521a13.bin",
+    "format": "MRL1",
+    "disc_sha256": "272c55db539884489d0ec5301eb58b74dfbda7607d5b522e55519bf764521a13",
+    "boot_bytes": 3309092,
+    "label": "NFL 2K2 US",
+    "bytes": 4396,
+    "sha256": "d599c44706ea7734f933cb9a02334905f9c902e9298d7ce65aae09c1649bb8b0",
+    "payload_bytes": 4268,
+    "entry": "0x8c00476c",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/NFL2K2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "OogaBooga.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/921577371bd6be6111563cc3cb836caa76c1a92c8726218da2c4820202254e9a.bin",
+    "format": "MWP1",
+    "disc_sha256": "921577371bd6be6111563cc3cb836caa76c1a92c8726218da2c4820202254e9a",
+    "boot_bytes": 1389368,
+    "label": "Ooga Booga US",
+    "bytes": 4288,
+    "sha256": "9c659f6ca99872c3f6e8d78c3f761cdcea41a07c0483f14cce12f29dc3ec8cf5",
+    "writes": [
+      {
+        "offset": 8,
+        "bytes": 4
+      },
+      {
+        "offset": 73728,
+        "bytes": 4140
+      }
+    ],
+    "patched_boot_sha256": "bf21c3862678127aae2c94ebfe8dd8c31da8b5f7670e9e4b518980985bfcb10c",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/OogaBooga.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "Outtrigger.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/304d6a188506e6ecd340dc2561828a81df3384f488de50f4ee5ef7b3023a769e.bin",
+    "format": "MWP1",
+    "disc_sha256": "304d6a188506e6ecd340dc2561828a81df3384f488de50f4ee5ef7b3023a769e",
+    "boot_bytes": 2882972,
+    "label": "Outtrigger US - BBA",
+    "bytes": 2292,
+    "sha256": "f9c43c3a9d346aea42803edf68284d29dae4ccbd2524f1830ad8a94c99c23685",
+    "writes": [
+      {
+        "offset": 80,
+        "bytes": 4
+      },
+      {
+        "offset": 16384,
+        "bytes": 2048
+      },
+      {
+        "offset": 226204,
+        "bytes": 4
+      },
+      {
+        "offset": 226220,
+        "bytes": 4
+      },
+      {
+        "offset": 226224,
+        "bytes": 4
+      },
+      {
+        "offset": 226228,
+        "bytes": 4
+      },
+      {
+        "offset": 1148016,
+        "bytes": 4
+      },
+      {
+        "offset": 1150632,
+        "bytes": 4
+      },
+      {
+        "offset": 1150676,
+        "bytes": 4
+      },
+      {
+        "offset": 1459264,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "f4cf1ec5c2f345b53b534eeca08d50765e73caa80b20dc296786acfd8b650190",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/Outtrigger.m2w",
+    "resident_hook": [
+      {
+        "start": "0x8c014000",
+        "end": "0x8c0147fc"
+      }
+    ],
+    "resident_hook_bytes": 2044,
+    "resident_bytes": 11136
+  },
+  {
+    "file": "PowerSmash.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/113ea59df21a7541723d67d1379d9b846a68799e8559c7975263da55e8466326.bin",
+    "format": "MRL1",
+    "disc_sha256": "113ea59df21a7541723d67d1379d9b846a68799e8559c7975263da55e8466326",
+    "boot_bytes": 2575513,
+    "label": "Power Smash JP - game + browser",
+    "bytes": 4176,
+    "sha256": "f7d9ab79b1fc5306c5432091f376e20410ee23de6976a9ff2996efe052849c56",
+    "payload_bytes": 4048,
+    "entry": "0x8c004664",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/PowerSmash.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "PowerStone2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/ae4bf7a7fa65892e0e200edd7fd0a6d2591d74e9e1b71a077babac8fd25737b7.bin",
+    "format": "MRL1",
+    "disc_sha256": "ae4bf7a7fa65892e0e200edd7fd0a6d2591d74e9e1b71a077babac8fd25737b7",
+    "boot_bytes": 2971385,
+    "label": "Power Stone 2 JP",
+    "bytes": 4328,
+    "sha256": "835852084c0dedc84ed056c50405e21662527805b37a3d2c356148fd514a2985",
+    "payload_bytes": 4200,
+    "entry": "0x8c004774",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/PowerStone2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "ProYakyuuNet.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/27db3c778f0de8b88915b635ab58055606ba04430ee85b3fef64531730fb7b17.bin",
+    "format": "MRL1",
+    "disc_sha256": "27db3c778f0de8b88915b635ab58055606ba04430ee85b3fef64531730fb7b17",
+    "boot_bytes": 771648,
+    "label": "Pro Yakyuu Team de Asobou Net JP",
+    "bytes": 4552,
+    "sha256": "71cdec79096a39ca365194096b4c72db3d365480fb5c0a9ae49af53a40e8ee46",
+    "payload_bytes": 4424,
+    "entry": "0x8c004780",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/ProYakyuuNet.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "PSOv2JP.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/da2086bd486e3d23481424e421270f04f0736958469012fc34e7b7e6375bcead.bin",
+    "format": "MRL1",
+    "disc_sha256": "da2086bd486e3d23481424e421270f04f0736958469012fc34e7b7e6375bcead",
+    "boot_bytes": 156912,
+    "label": "PSO Ver.2 JP - Maple BBA RX2",
+    "bytes": 3424,
+    "sha256": "19e611cd59c1cdd66aa7866fd9354a4b13300f8b43048ee339a300a49cc6acc1",
+    "payload_bytes": 3296,
+    "entry": "0x8c004000",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/PSOv2JP.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "PSOv2PAL.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/5a7ce62ffb40180b968b0baede4242ebb95df5838e183fbaab5391fcd80d43b2.bin",
+    "format": "MRL1",
+    "disc_sha256": "5a7ce62ffb40180b968b0baede4242ebb95df5838e183fbaab5391fcd80d43b2",
+    "boot_bytes": 156976,
+    "label": "PSO Ver.2 PAL - Maple BBA RX2",
+    "bytes": 3424,
+    "sha256": "6723774958f91d212546fc072e02a70ad72cce33199d859a4bbddd88373b12f8",
+    "payload_bytes": 3296,
+    "entry": "0x8c004000",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/PSOv2PAL.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "PSOv2US.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/e41800b25f72e969cfa3b9f0c22f4061a72488b169f6010b17f951621a4facb1.bin",
+    "format": "MRL1",
+    "disc_sha256": "e41800b25f72e969cfa3b9f0c22f4061a72488b169f6010b17f951621a4facb1",
+    "boot_bytes": 156976,
+    "label": "PSO Ver.2 US - Maple BBA RX2",
+    "bytes": 3424,
+    "sha256": "3dc79458d86fd4ee70d31a60b372f5d9d13ed024110c98aa05b7abd52841925e",
+    "payload_bytes": 3296,
+    "entry": "0x8c004000",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/PSOv2US.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "QuakeIII.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/e2972c0101f080bc2017c7a4fce1bc055a648b80fcf610e9c53bafb15882fed7.bin",
+    "format": "MRL1",
+    "disc_sha256": "e2972c0101f080bc2017c7a4fce1bc055a648b80fcf610e9c53bafb15882fed7",
+    "boot_bytes": 98692,
+    "label": "Quake III Arena US - BBA TX4",
+    "bytes": 4064,
+    "sha256": "bb2c066073534c4b6d4f5bfd8cdb792d7ed78ec01b7c4661003a785758119c26",
+    "payload_bytes": 3936,
+    "entry": "0x8c004c48",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/QuakeIII.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "RuneJade.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/6dc47937ee1399c5d40b344a3040a3cc381db65941da3b7abef1b7e7afa545fc.bin",
+    "format": "MWP1",
+    "disc_sha256": "6dc47937ee1399c5d40b344a3040a3cc381db65941da3b7abef1b7e7afa545fc",
+    "boot_bytes": 1634304,
+    "label": "Rune Jade - modem 03 + server",
+    "bytes": 4376,
+    "sha256": "004bc0058bfabb1ac83202187021b840b31f592db783e9ac10384e22fd8d7100",
+    "writes": [
+      {
+        "offset": 641532,
+        "bytes": 64
+      },
+      {
+        "offset": 644588,
+        "bytes": 6
+      },
+      {
+        "offset": 664747,
+        "bytes": 1
+      },
+      {
+        "offset": 665467,
+        "bytes": 1
+      },
+      {
+        "offset": 1312768,
+        "bytes": 3828
+      },
+      {
+        "offset": 1325056,
+        "bytes": 288
+      },
+      {
+        "offset": 1543588,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "212e4e7776d8aead71087eec777593fbccab3e2375d0a27b5bfcbebaeb8b5ece",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/RuneJade.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "SegaMarineFishing.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/169f6920796904707144bc6d534f67ca7b7287b74fa8dd865f42ad9b3fa06467.bin",
+    "format": "MRL1",
+    "disc_sha256": "169f6920796904707144bc6d534f67ca7b7287b74fa8dd865f42ad9b3fa06467",
+    "boot_bytes": 1443760,
+    "label": "Sega Marine Fishing US - browser",
+    "bytes": 4256,
+    "sha256": "196e8ac460df695511702dde64c375dd2239ec7addf1be766af57ca66631daee",
+    "payload_bytes": 4128,
+    "entry": "0x8c004760",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/SegaMarineFishing.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "SegaRally2JP.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/37446068757722937ac36d70305fe500d872c69bff44d98354c4f12b2d90343d.bin",
+    "format": "MWP1",
+    "disc_sha256": "37446068757722937ac36d70305fe500d872c69bff44d98354c4f12b2d90343d",
+    "boot_bytes": 1447936,
+    "label": "Sega Rally 2 JP - WinCE modem 02",
+    "bytes": 3654,
+    "sha256": "5a970bf438899339e006232560301cbcb0bbd990c34f28557e568b35588061f1",
+    "writes": [
+      {
+        "offset": 997376,
+        "bytes": 3488
+      },
+      {
+        "offset": 1222688,
+        "bytes": 4
+      },
+      {
+        "offset": 1269946,
+        "bytes": 1
+      },
+      {
+        "offset": 1270528,
+        "bytes": 1
+      }
+    ],
+    "patched_boot_sha256": "87912a217698b853aa5a6037a938ac9638f7985b00cec5a9076d94ea8a613a42",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/SegaRally2JP.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "SegaTetris.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/4998d5e3db6e047f3c7ee271a5b5f5e382175e62c7c7b61135475b2572f7651b.bin",
+    "format": "MRL1",
+    "disc_sha256": "4998d5e3db6e047f3c7ee271a5b5f5e382175e62c7c7b61135475b2572f7651b",
+    "boot_bytes": 4356352,
+    "label": "Sega Tetris JP",
+    "bytes": 4528,
+    "sha256": "bd6e3ef1c8b805095ebc41f0858d6ed120d2cbc5a0fd4d6cecfd04c6b445f8f0",
+    "payload_bytes": 4400,
+    "entry": "0x8c004750",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/SegaTetris.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "SpeedDevilsOnline.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/659a75eba737c40b5296e77cc552ed5471ff0337ae4574551db821388b80af1a.bin",
+    "format": "MRL1",
+    "disc_sha256": "659a75eba737c40b5296e77cc552ed5471ff0337ae4574551db821388b80af1a",
+    "boot_bytes": 506932,
+    "label": "Speed Devils Online US",
+    "bytes": 3792,
+    "sha256": "75dae41eb683961d22895e3b742a1c8b7f9e75534e0047e870d8e488cd55a6d1",
+    "payload_bytes": 3664,
+    "entry": "0x8c004604",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/SpeedDevilsOnline.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "StarLancer.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/759aee7c30a7bbe9be01e12b0e084a871b08877dbf0de8b9c66aa1440f1c235d.bin",
+    "format": "MWP1",
+    "disc_sha256": "759aee7c30a7bbe9be01e12b0e084a871b08877dbf0de8b9c66aa1440f1c235d",
+    "boot_bytes": 1953792,
+    "label": "StarLancer - WinCE modem 02",
+    "bytes": 3994,
+    "sha256": "bcd5fdd8fa07b3dc02a616ad3f214cbf56e29f2fd4c89f2f6af4d415cf89bb90",
+    "writes": [
+      {
+        "offset": 664739,
+        "bytes": 1
+      },
+      {
+        "offset": 665459,
+        "bytes": 1
+      },
+      {
+        "offset": 1611776,
+        "bytes": 3828
+      },
+      {
+        "offset": 1842596,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "70eac13fcbf5e29978946e5cf88be4e5a78fea115aa67d80c6fed03d40dbbf99",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/StarLancer.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "StarWarsRacer.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/2bd3b7a193f4cc153e43972611c7d35a1592bbcbdd70a8d8252ab53a72d3006a.bin",
+    "format": "MRL1",
+    "disc_sha256": "2bd3b7a193f4cc153e43972611c7d35a1592bbcbdd70a8d8252ab53a72d3006a",
+    "boot_bytes": 1017620,
+    "label": "Star Wars Racer US - browser",
+    "bytes": 4112,
+    "sha256": "818a60c880de735e47676b923d9cfc9fc54bc2267446e3147011047f7af9711d",
+    "payload_bytes": 3984,
+    "entry": "0x8c00463c",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/StarWarsRacer.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "UnrealTournament.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/10ba071256df1581410cc2e5af0fe7493a7307fd3bd9ff5d1502aa56b58e62fb.bin",
+    "format": "MRL1",
+    "disc_sha256": "10ba071256df1581410cc2e5af0fe7493a7307fd3bd9ff5d1502aa56b58e62fb",
+    "boot_bytes": 170208,
+    "label": "Unreal Tournament US - BBA + RGB TX4",
+    "bytes": 3584,
+    "sha256": "3f8d66cce3cfbbf6b3222d1e9a036becc52e036145725fbae6e11ba90002ffc0",
+    "payload_bytes": 3456,
+    "entry": "0x8c004b94",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/UnrealTournament.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "VanishingPoint.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/9def30994f60b5492c4825cd2964bea369e7c3b8e5d03a2df440fbe529a5a168.bin",
+    "format": "MRL1",
+    "disc_sha256": "9def30994f60b5492c4825cd2964bea369e7c3b8e5d03a2df440fbe529a5a168",
+    "boot_bytes": 1512224,
+    "label": "Vanishing Point - experimental",
+    "bytes": 3616,
+    "sha256": "d70ce3d4e1868f6e3d82f21f9c7f689a48e6babcdebd6bbe2331962df11b3dd4",
+    "payload_bytes": 3488,
+    "entry": "0x8c0045bc",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/VanishingPoint.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "VirtualOn.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/4c690ff4fddb4591155565b0d55da7663a9fcb314f8c59ead3ec099378939da7.bin",
+    "format": "MRL1",
+    "disc_sha256": "4c690ff4fddb4591155565b0d55da7663a9fcb314f8c59ead3ec099378939da7",
+    "boot_bytes": 2346028,
+    "label": "Virtual On Oratorio Tangram JP",
+    "bytes": 4328,
+    "sha256": "3e36c0f41f3c9e999fcd021f7c4fb2307f8142cb0ff6276756f4a294f38fc3b4",
+    "payload_bytes": 4200,
+    "entry": "0x8c004774",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/VirtualOn.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "WormsWorldParty.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/c8438a5c79cd4a49e8e36a29c03d77f6b072762bab7387d586a64c7d49d20451.bin",
+    "format": "MWP1",
+    "disc_sha256": "c8438a5c79cd4a49e8e36a29c03d77f6b072762bab7387d586a64c7d49d20451",
+    "boot_bytes": 1828864,
+    "label": "Worms World Party - WinCE modem 02",
+    "bytes": 3994,
+    "sha256": "be4172e5711bd1d37b4fa6ffb3ac1e0f4a70b1dacc6b7567f3d2c6ffa0f1d127",
+    "writes": [
+      {
+        "offset": 664739,
+        "bytes": 1
+      },
+      {
+        "offset": 665459,
+        "bytes": 1
+      },
+      {
+        "offset": 1353728,
+        "bytes": 3828
+      },
+      {
+        "offset": 1584548,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "1d745966d9e9a034e7f7c01c14f33bc1439eb8c1661019c767fc5f8142232324",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/WormsWorldParty.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  },
+  {
+    "file": "WSB2K2.m2w",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/e90c370b0c4a17e50118276e54d5e624460c1c7c3bb8972f033a3228910f4e92.bin",
+    "format": "MRL1",
+    "disc_sha256": "e90c370b0c4a17e50118276e54d5e624460c1c7c3bb8972f033a3228910f4e92",
+    "boot_bytes": 170208,
+    "label": "World Series Baseball 2K2 US",
+    "bytes": 4136,
+    "sha256": "b04b7c30e2d6b13a813abfbbdd244a100afb29924913c4f35217c96c57e9a7d7",
+    "payload_bytes": 4008,
+    "entry": "0x8c004698",
+    "staging_start": "0x8c004000",
+    "staging_end": "0x8c008000",
+    "package_url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/WSB2K2.m2w",
+    "resident_hook": null,
+    "resident_hook_bytes": null,
+    "resident_bytes": null
+  }
+]

@@ -1,8 +1,9 @@
 // openMenu selects a game slot first. The standalone CD-R prompts for a swap.
 #include <kos.h>
-#ifdef M2W_BOOT_DISC
 #include <dc/fs_iso9660.h>
-#endif
+static volatile struct {char tag[8];uint32_t retail;} launch={"M2WMODE1",0};
+#define STAGE_STRING_(x) #x
+#define STAGE_STRING(x) STAGE_STRING_(x)
 #include <malloc.h>
 #include <arch/cache.h>
 #include <dc/vmu_pkg.h>
@@ -16,11 +17,8 @@ static void line(unsigned row,const char *s){
 }
 static void show(const char *s){
     vid_clear(8,16,32);
-#ifdef M2W_BOOT_DISC
-    line(0,"Maple2WiFi / Retail disc test 01");
-#else
-    line(0,"Maple2WiFi / Packages 03 / WinCE");
-#endif
+    line(0,launch.retail?"Maple2WiFi / Retail / Loader " STAGE_STRING(M2W_STAGE_RELEASE):
+                         "Maple2WiFi / openMenu / Loader " STAGE_STRING(M2W_STAGE_RELEASE));
     line(2,s);
 }
 static void stop(const char *s){

@@ -5,10 +5,13 @@
 #include "hardware/pio.h"
 #include "lwip/tcp.h"
 #include "maple.pio.h"
+#define M2W_DCLOAD
 #include "link.h"
 #ifdef M2W_PATCH_SERVER
 #include "patch_server.h"
 #ifdef M2W_UPDATE
+static const uint8_t *loader_reply(const uint8_t *,uint8_t *);
+#define M2W_LOADER_BUS
 #include "catalog_bus.h"
 static void cache_victim_init(void);
 static atomic_bool loader_seen;
@@ -106,6 +109,13 @@ static void __not_in_flash_func(bus_loop)(void){
 #endif
         if(n!=want || crc || frame[1]!=0xc0 || frame[2]!=0xe0 || frame[3]!=0x80)continue;
 #ifdef M2W_OTA
+        if(n==17 && !memcmp(frame+4,"DC01",4)){
+            static uint8_t info[24];
+            dev_reply(frame,info,start);
+            while(time_us_32()-start<40)tight_loop_contents();
+            if(((gpio_get_all()>>base)&3)==3)send_frame(info,sizeof info);
+            continue;
+        }
         ota_maple_us=start;
 #endif
         const uint8_t *out=reply;
@@ -113,7 +123,7 @@ static void __not_in_flash_func(bus_loop)(void){
 #ifdef M2W_PATCH_SERVER
 #ifdef M2W_UPDATE
         if((n==17 || n==53) && (out=catalog_reply(frame,n-1))){
-            len=208;
+            len=4u+4u*out[0]; // Maple word count, including LD02 full-size replies
         }else
 #endif
         if(n==17 && (out=patch_response(frame,n-1))){
@@ -140,8 +150,12 @@ static void __not_in_flash_func(bus_loop)(void){
 #include "asix.h"
 #endif
 #define M2W_DCNET_REGIONS
+#define M2W_LOG_SD
 #include "direct.h"
 #ifdef M2W_UPDATE
+#define M2W_FEEDS
+static int package_lookup(int online,int first);
+static const char *disc_label;
 #include "catalog_net.h"
 #include "redirect_update.h"
 #endif
@@ -156,6 +170,7 @@ static void __not_in_flash_func(bus_loop)(void){
 #ifdef M2W_OTA
 #include "ota.h"
 #include "redirect_https.h"
+#include "feed_https.h"
 #endif
 
 // Keep polling lwIP during association so timeouts, teardown and pending
@@ -208,6 +223,7 @@ static bool ethernet_boot(void){
 }
 #endif
 #include "web_setup.h"
+#include "sd_log.h"
 #ifdef M2W_DUAL_BOOT
 #include "dual_boot.h"
 #endif
@@ -221,8 +237,13 @@ int main(void){
     const char *err=profile_boot();
     if(err){panel_message("CONFIG ERROR",err);for(;;)sleep_ms(1000);}
     memcpy(update_key,settings.secret.pairing,32);
-    patch_enabled=settings.patch;
-    ota_allowed=settings.ota;
+    patch_enabled=false;
+    feed_restore();
+    link_bulk=feeds.bulk;
+    if(!feed_addr || !source_valid(feed_addr))link_bulk=(bulk_config){0};
+    log_card=sources.sd_log && card_present;
+    ld_restore();
+    ota_allowed=false;
     if(patch_enabled)memcpy(&patch_host.addr,settings.patch_ip,4);
 #ifdef M2W_VPN
     profile_count=settings.profiles;
@@ -233,7 +254,7 @@ int main(void){
     if(rule_generation)rule_source="flash";
     panel_message(profile_card?"SD SETTINGS":"PICO SETTINGS","STARTING NETWORK");
     pio_sm_claim(BUS,0);pio_sm_claim(BUS,1);multicore_launch_core1(bus_loop);
-    copy_from_card();
+    // SD configuration imports are explicit setup actions.
     if(cyw43_arch_init()){panel_message("WI-FI INIT FAILED","RESTART ADAPTER");return 1;}
     struct netif *sta=&cyw43_state.netif[CYW43_ITF_STA];
 #ifdef M2W_USB_ETH
@@ -274,7 +295,7 @@ int main(void){
     memcpy(&afo_server.addr,settings.afo,4);
     if(settings.debug)memcpy(&dbg.host.addr,settings.debug_ip,4);
 #ifdef M2W_TIMING
-    timing_enabled=settings.debug;
+    timing_enabled=settings.debug || sources.sd_log;
 #endif
 #ifdef M2W_OTA
     ota.enabled=ota_setup();
@@ -327,6 +348,7 @@ int main(void){
         vpn_poll(sta,wifi && !dcnet_enabled);
         now=time_us_32();
 #endif
+        dev_publish(wifi && !dcnet_enabled && game_live()?game_ip.addr:0,now);
         MEASURE(S_VPN);
         unsigned id=requested_session(now);
         bool game_online=wifi;
@@ -386,12 +408,26 @@ int main(void){
         update_poll(sta,wifi);
         rules_poll(sta,wifi);
 #ifdef M2W_OTA
-        ota_poll(sta,wifi);
-        if(fetch.running || (!loader_seen && !active))rule_https_poll(wifi);
+        if(local_probe==3 && !ota.waiting && sys_now()-probe_start>15000u)ota_stop("OFFER EXPIRED");
+        if(!gh.job)ota_poll(sta,wifi);
+        if(feeds.trial && !ota.trial && ota.enabled && cache_victim_ready && !ota_busy()){
+            feed_record r=feeds;
+            r.trial=0;feed_save(r,NULL);
+        }
+        if(!gh.job && !fetch.running && wifi && !loader_seen && !ota_busy() &&
+           !ota.trial && !ota.waiting && !ota.size && !dc.pcb && !dc.syncing &&
+           ota.enabled && cache_victim_ready &&
+           (auto_next>=0 || !gh.stamp || sys_now()-gh.stamp>=21600000u)){
+            int i=auto_next>=0?auto_next:next_source(0,1);
+            if(i>=0){auto_next=-1;selected_source=i;feed_begin(FEED_CHECK,true);}
+            else gh.stamp=sys_now();
+        }
+        if(gh.job)feed_poll(wifi);
+        else if(fetch.running || (!loader_seen && !active))rule_https_poll(wifi);
 #endif
 #endif
         MEASURE(S_AUX);
-        if(wifi)dbg_poll(sta);
+        if(wifi || log_card)dbg_poll(sta);
         MEASURE(S_LOG);
         int led=wifi && (network_up || tunnel.state==T_DATA || ((now>>(active?17:19))&1));
 #ifdef M2W_OTA
@@ -400,7 +436,7 @@ int main(void){
         panel_poll(time_us_32(),status,id);
         // Waiting for an idle OTA offer is routine. Only an accepted image
         // or trial boot should interrupt a front-button gesture.
-        if(!ota.trial && !ota.size && !setup_busy())setup_idle(sta);
+        if(!ota.trial && !ota.size && gh.job!=FEED_FW && gh.job!=LD_INSTALL && !setup_busy())setup_idle(sta);
         else if(held.down || held.prompt || held.first){
             held=(setup_hold){0};setup_seconds=dcnet_prompt=0;
             setup_switch_armed=false;

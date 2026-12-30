@@ -1,21 +1,23 @@
 # Maple2WiFi
 
+**[Download Beta 5 ZIP](https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/releases/Maple2WiFi-Beta-5.zip)** | **[Build 5 beta guide](BETA.md)** | [Settings, migration and HTTP sources](SETTINGS-TEST.md)
+
+If you previously stored settings on the adapter card, select **Advanced > Backup and restore > Import old SD settings** once. The Pico always starts from internal settings.
+
 Play supported Dreamcast games online through controller port D. Maple2WiFi runs on a Pico2Maple adapter and works with GDEMU and openMenu. Your game files stay unchanged. The menu applies a small patch each time you launch a game.
 
-**[Download Maple2WiFi.uf2](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/firmware/Maple2WiFi.uf2)** · **[Find your game](patches/packages/README.md)** · **[Get the matching Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md)**
+**[Download Maple2WiFi.uf2](https://github.com/eaudunord/Maple2WiFi/raw/refs/tags/v0.5.0-beta.5/firmware/Maple2WiFi.uf2)** · **[Find your game](patches/packages/README.md)** · **[Get the matching Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md)**
 
 The [game list](patches/packages/README.md) has 36 experimental packages for 33 games. Check the disc region, version and connection type before downloading. The [hardware notes](patches/packages/README.md#hardware-observations-and-open-issues) cover specific tests and known issues.
 
-**Already using Maple2WiFi?** [Update the firmware](OTA.md) before replacing game patches. Bomberman Online and Quake III Arena now use broadband. Their drivers and Unreal Tournament's driver require the current firmware. Keep your existing pairing key. A game patch update alone does not require regenerating an existing Packages 03 / WinCE menu.
+**Already using Maple2WiFi?** [Update the firmware](OTA.md) before replacing game patches. Bomberman Online and Quake III Arena now use broadband. Their drivers and Unreal Tournament's driver require the current firmware. The Beta 5 kit includes the current M2W.BIN for openMenu and a standalone game CDI.
 
 ## What you need
 
 - A Dreamcast with GDEMU, a controller in port A and a supported game.
 - A Pico2Maple with a **Pico 2 W**, a USB data cable and a computer.
 - A 2.4 GHz Wi-Fi network or a [compatible USB Ethernet adapter](SD-CONFIG.md).
-- A FAT32 microSD card for the Pico2Maple, or a computer running the [patch server](SERVER.md).
-
-The easiest setup uses two cards. The **GDEMU card** holds your games and menu. The **Pico2Maple card** holds the patches. You can leave your computer off while playing.
+- The official GitHub source is enabled by default. For offline play use a FAT32 adapter card. You can also [host your own patches](SERVER.md).
 
 Using an original disc drive? The [experimental CD-R loader](BUILD.md#experimental-retail-disc-loader) is a separate developer build. Physical disc swapping still needs testing.
 
@@ -33,14 +35,16 @@ Back up your adapter saves and GDEMU card first. Maple2WiFi takes over the adapt
 1. Join the temporary Wi-Fi network shown on the adapter screen with your phone or computer. Enter the password marked **KEY**. Stay connected if your phone says the network has no internet. If the adapter is already connected by Ethernet, use a device on the same home network.
 2. Open the address on the adapter screen in a browser. On the temporary Wi-Fi network, use **http://192.168.4.1/**.
 3. Enter the four-digit **PIN** from the screen and choose **Log in**.
-4. Under **LAN Settings**, enter your home Wi-Fi name and password. For Ethernet, leave the Wi-Fi name blank. Leave **Dreamcast Settings** at their defaults for your first game.
-5. Choose **Save and restart**. Return your phone or computer to your home network.
+4. Choose **Search for networks**, select your 2.4 GHz network, choose **Next** and enter its password. Leave **Dreamcast Settings** at their defaults for your first game.
+5. Choose **Finish** to test Wi-Fi and save. For Ethernet, skip the wizard and choose **Save and restart**. Return your phone or computer to your home network.
 
 One firmware download covers all games. The adapter can update its [game server addresses](SERVER.md#game-server-redirects) over the internet without a computer. Without VPN profiles, games use your regular internet connection. Some games, including Power Smash, need [additional VPN setup](VPN.md).
 
-For games served by [DCNet](SD-CONFIG.md#dcnet-for-modem-and-broadband-games), double-tap the yellow button while offline, then hold it for three seconds when prompted. Wait for **Ready** before launching. Repeat the gesture to return to normal routing.
+For games served by [DCNet](SD-CONFIG.md#dcnet-for-modem-and-broadband-games), double-tap the front button while offline, then hold it for three seconds when prompted. Wait for **Ready** before launching. Repeat the gesture to return to normal routing.
 
-## 3. Add a game patch
+## 3. Choose a patch source
+
+For online loading leave eaudunord GitHub enabled under Advanced. It follows the [signed release channel](FEED-TEST.md). For an SD-only test disable all online sources, save and follow the steps below.
 
 Turn off the console. On the **Pico2Maple microSD card**, create a folder named `M2W`. Download your game’s file from the [game list](patches/packages/README.md), rename it to the SD filename in the table and put it in that folder.
 
@@ -59,8 +63,8 @@ The adapter screen shows the game, route and transfer rates during play. Normal 
 
 | Problem | What to try |
 |---|---|
-| Can't open setup | Disconnect from online play. Hold the yellow button for three seconds, release it and open the displayed address. |
-| Changed Wi-Fi networks | Hold the yellow button for ten seconds while offline. This reopens first-time setup and keeps your saved networks. |
+| Can't open setup | Disconnect from online play. Hold the front button for three seconds, release it and open the displayed address. |
+| Changed Wi-Fi networks | Hold the front button for ten seconds while offline. This reopens first-time setup and keeps your saved networks. |
 | No Maple2WiFi launch option | Check that you used the linked Card Manager and regenerated the GDEMU menu with Maple2WiFi enabled. |
 | No matching patch | Check the game region, version and SD filename. A translation or modified image can require its own patch. |
 | An old build still loads | Check for a second copy on the server or SD card. [Check the active package](SERVER.md#check-the-active-package) in the log. |

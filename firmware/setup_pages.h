@@ -37,6 +37,12 @@ typedef struct {
     char host[16],pin[5],token[33],page[5120];
     uint8_t packet[600];
     sd_settings next;
+#ifdef M2W_FEEDS
+    bulk_config bulk;
+    source_list prefs;
+    unsigned backup,legacy,has_backup;
+#endif
+    unsigned autold,github,priority,autoarm;
     unsigned capable,dual,installed,mode,action,failures,slot,ethernet,changed,radio;
 } web_state;
 static web_state *web;
@@ -66,7 +72,21 @@ static void web_snapshot(char *out,size_t cap,int login){
         WEB_OCTETS(c->mask),WEB_OCTETS(c->gw),web->slot,sd_paired(&c->secret),c->profiles,
         WEB_OCTETS(c->afo),c->debug,WEB_OCTETS(c->debug_ip),c->patch,WEB_OCTETS(c->patch_ip),
         c->presence.enabled,login?c->presence.name:"",login && c->presence.email_hash[0],
-        web->capable,c->ota,web->dual,web->installed);
+        web->capable,
+#ifdef M2W_FEEDS
+        (feeds.automatic&3)==2 && c->ota,
+#else
+        c->ota,
+#endif
+        web->dual,web->installed);
+#ifdef M2W_FEEDS
+    if(pos>0 && (size_t)pos<cap){
+        pos-=strlen("\"profiles\":[");
+        pos+=snprintf(out+pos,cap-pos,"\"bulk\":%u,\"bulkmax\":%u,\"bulkapp\":%u,\"autold\":%u,\"github\":%u,\"priority\":%u,\"autoarm\":%u,\"profiles\":[",
+                      bulk_limit(link_bulk),bulk_limit(link_bulk),!feeds.bulk.locked,
+                      !!(feeds.automatic&4),feeds.github,feeds.first,(feeds.automatic&3)==1);
+    }
+#endif
     for(unsigned i=0;i<4 && pos>0 && (size_t)pos<cap;i++){
         net_profile p={0};
         if(i==web->slot)profile_capture(&p,c);
@@ -77,11 +97,25 @@ static void web_snapshot(char *out,size_t cap,int login){
             i?",":"",hex,p.used,p.lan&63,p.lan>>7,!(p.lan&64),WEB_OCTETS(p.ip),WEB_OCTETS(p.dns));
         mbedtls_platform_zeroize(&p,sizeof p);
     }
+#ifdef M2W_FEEDS
+    if(login && pos>0 && (size_t)pos<cap){
+        pos+=snprintf(out+pos,cap-pos,"],\"sdlog\":%u,\"logkb\":%u,\"card\":%u,\"legacy\":%u,\"backup\":%u,\"fw\":%u,\"loader\":%u,\"sources\":[",
+            sources.sd_log,sources.log_kb,!!card_present,web->legacy,web->has_backup,feeds.installed,ld_available?ld_active.release:1);
+        for(unsigned i=0;i<sources.count && pos>0 && (size_t)pos<cap;i++){
+            const source_item *s=&sources.items[i];
+            pos+=snprintf(out+pos,cap-pos,"%s[\"%s\",\"%s\",\"%s\",%u,%u,%u]",i?",":"",s->name,s->url,s->key,s->enabled,s->automatic,s->official);
+        }
+    }
+#endif
     if(pos>0 && (size_t)pos+3<=cap)memcpy(out+pos,"]}",3);
+    else snprintf(out,cap,"Settings response too large.");
 }
 static int web_digit(const char *s,int max){
     return s[0]>='0' && s[0]<='0'+max && !s[1];
 }
+#ifdef M2W_FEEDS
+static unsigned source_action(web_fields *,char *,size_t);
+#endif
 static unsigned web_submit(web_fields *f,char *out,size_t cap){
 #define REJECT(msg) do{snprintf(out,cap,"%s",msg);return 0;}while(0)
     if(!strcmp(f->action,"view")){web_snapshot(out,cap,0);return 0;}
@@ -95,6 +129,10 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
         web_snapshot(out,cap,1);return 0;
     }
     if(!web->token[0] || strcmp(f->token,web->token))REJECT("Sign in again.");
+#ifdef M2W_FEEDS
+    if(!strncmp(f->action,"src",3))return source_action(f,out,cap);
+    if(gh.job || local_probe==1 || local_probe==3)REJECT("Wait for the source operation to finish.");
+#endif
     if(!strcmp(f->action,"exit")){
         snprintf(out,cap,"Setup closed. No settings were saved.");
         return WEB_STOP;
@@ -148,6 +186,13 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
         REJECT("Enter the debug server IPv4 address.");
     if(!sd_addr(f->patchhost,next.patch_ip) || (next.patch && !sd_unicast(next.patch_ip)))
         REJECT("Enter the patch server IPv4 address.");
+#ifdef M2W_FEEDS
+    if(!bulk_parse(&web->bulk,f->bulk,f->bulk,"1"))REJECT("Use 128 to 1012 bytes in steps of 4.");
+    if(!sources_parse(&web->prefs,f->prefs))REJECT("Check source URLs, keys, priorities and SD log size.");
+    next.patch=next.ota=0;
+    web->github=1;web->priority=1;web->autoarm=0;web->autold=0;
+    for(unsigned i=0;i<web->prefs.count;i++)web->autoarm|=web->prefs.items[i].automatic;
+#else
     if(next.ota && !next.patch)REJECT("Enable the patch server for OTA.");
     if(*f->pair){
         if(strlen(f->pair)!=64)REJECT("Pairing keys require 64 hexadecimal digits.");
@@ -161,6 +206,7 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
             REJECT("Reprovision the VPN profiles with the new pairing key using the setup tool.");
     }
     if(next.patch && !sd_paired(&next.secret))REJECT("Enter a pairing key to enable the patch server.");
+#endif
     int join=web->mode==WEB_AP || (!web->ethernet &&
         (strcmp(next.secret.ssid,web->next.secret.ssid) || strcmp(next.secret.pass,web->next.secret.pass)));
     web->slot=slot;web->dual=dual;web->next=next;

@@ -1,4 +1,8 @@
 // Real lwIP and PPP peers with an in-memory Ethernet interface.
+#ifdef M2W_DCLOAD
+#define time_us_32() (sys_now()*1000u)
+#include "../game/dcload/transfer.h"
+#endif
 #define main legacy_main
 #include "test_direct.c"
 #undef main
@@ -152,6 +156,71 @@ int main(int argc,char **argv){
     lan_start(&wifi);lan_poll(&wifi);
     assert(!game_live());arp(dcip);assert(!arp_rx);
     wait_lan();assert(game_live() && game_ip.addr==dcip.addr);
+#ifdef M2W_DCLOAD
+    if(argc==2 && !strcmp(argv[1],"--dcload")){
+        ip_addr_t pc;
+        IP4_ADDR(&pc,192,168,0,25);
+        uint8_t q[16]={3,192,224,128,'D','C','0','1',0,0,0,0,1,2,3,4},r[24];
+        uint8_t open[]={2,192,224,128,77,50,0,0,1,0,0,9};
+        assert(!exchange_frame(open,12,time_us_32()) && !desired);
+        dev_reply(q,r,time_us_32());assert(!be32(r+16));
+        q[11]=2;dev_reply(q,r,0);assert(!be32(r+16));
+        dev_publish(dcip.addr,UINT32_MAX-10);
+        dev_reply(q,r,UINT32_MAX-10);
+        assert(dev_enabled(0) && !dev_enabled(5000000));
+        q[11]=3;
+        for(unsigned i=0;i<=900;i++){
+            dev_reply(q,r,i*1000000u);
+            assert(dev_enabled(i*1000000u));
+        }
+        dev_publish(0,900000001);assert(!dev_enabled(900000001));
+        dev_publish(dcip.addr,time_us_32());q[11]=2;dev_reply(q,r,time_us_32());
+        assert(!memcmp(r,"\x05\xe0\xc0\x81" "DC01",8) && be32(r+8)==0x01020304 &&
+               be32(r+12)==2 && !memcmp(r+16,&dcip,4) && !be32(r+20));
+        assert(!exchange_frame(open,12,time_us_32()) && desired && desired==dev_token);
+        direct_poll(desired,time_us_32());
+        assert(exchange_frame(open,12,time_us_32())==12 && reply[11]==4 && active==dev_token);
+        to_game_ip=1;
+        from_wifi(&remote,33000,53535,0);
+        from_wifi(&pc,33000,53534,0);
+        from_wifi(&pc,33000,53535,1);
+        assert(!used(&down));
+        from_wifi(&pc,33000,53535,0);
+        assert(!used(&down) && !dev_client);
+        test_udp="VERS\0\2\0\3\0\0\0\0";test_udp_bytes=12;
+        from_wifi(&remote,33000,53535,0);assert(!used(&down) && !dev_client);
+        from_wifi(&pc,33000,53535,0);
+        assert(used(&down)==56 && dev_client==pc.addr);
+        ip_addr_t other=pc;IP4_ADDR(&other,192,168,0,26);
+        from_wifi(&other,33000,53535,0);assert(used(&down)==56);
+        q[11]=3;dev_reply(q,r,time_us_32());assert(!memcmp(r+20,&pc,4));
+        uint8_t data[16]={3,192,224,128,77,50,0,1,2,0,1,4,0};
+        assert(exchange_frame(data,16,time_us_32())==12 && used(&down)==56);
+        assert(exchange_frame(data,16,time_us_32())==12 && used(&up)==1);
+        data[0]=2;data[7]=2;data[10]=0;
+        assert(exchange_frame(data,12,time_us_32())==68 && !used(&down));
+        assert(!memcmp(reply+56,"VERS",4));
+        q[11]=1;dev_reply(q,r,time_us_32());
+        from_wifi(&pc,33000,53535,0);assert(!used(&down) && !dev_enabled(time_us_32()));
+        transfer t={0};
+        uint8_t cmd[1452]={0};
+        memcpy(cmd,"VERS\0\2\0\3",8);
+        assert(accept_command(&t,cmd,12,1234));
+        memcpy(cmd,"LBIN\x0c\x01\0\0\0\0\x05\xa1",12);
+        assert(!accept_command(&t,cmd,12,555));
+        assert(accept_command(&t,cmd,12,1234));
+        memcpy(cmd,"PBIN",4);cmd[11]=160;
+        assert(!accept_command(&t,cmd,1451,1234));
+        assert(accept_command(&t,cmd,1452,1234));
+        cmd[7]=1;assert(!accept_command(&t,cmd,1452,1234));
+        memcpy(cmd,"EXEC\x0c\x01\0\0\0\0\0\0",12);
+        assert(!accept_command(&t,cmd,12,1234));
+        t.complete=1;assert(accept_command(&t,cmd,12,1234));
+        cmd[11]=1;assert(!accept_command(&t,cmd,12,1234));
+        puts("dcload lease, Ethernet filtering, retry, credit and upload contract passed");
+        return 0;
+    }
+#endif
     if(argc==2 && !strcmp(argv[1],"--maple-peer"))return maple_peer();
     arp(dcip);assert(arp_rx==1 && netif_ip4_addr(&wifi)->addr==ip.addr);
     struct udp_pcb *local_socket=udp_new();

@@ -61,6 +61,7 @@ static int sd_mount(void){return 1;}
 static void sd_unmount(void){}
 static int f_unlink(const char *name){deleted++;return 0;}
 #include "service_copy.h"
+#include "settings_card.h"
 
 static void migration(void){
     memset(flash,255,sizeof flash);
@@ -206,5 +207,5 @@ static void redirect_tests(void){
     puts("Redirect HTTP framing, validation, flash wear, interrupted update and recovery passed");
 }
 int main(void){
-    packages();services();migration();redirect_tests();return 0;
+    packages();services();migration();card_tests();redirect_tests();return 0;
 }

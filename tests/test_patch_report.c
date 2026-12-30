@@ -15,6 +15,12 @@ static const uint8_t *request(unsigned op,unsigned id){
     return catalog_reply(q,op==256?52:16);
 }
 int main(void){
+    memcpy(q+4,"LP01",4);
+    assert(!request(2,0) && !boot_seq);
+    assert(request(2,0x4d325731) && boot_source==2 && boot_release==2 && boot_seq==2);
+    memcpy(q+4,"LB01",4);
+    assert(request(1,0x4d325731) && boot_source==1 && boot_release==1 && boot_seq==4);
+    memcpy(q+4,"UP01",4);
     unsigned n=fread(banks[1],1,BUNDLE_SIZE,stdin);
     assert(n>128 && n==little(banks[1]+8));
     uint8_t digest[32];

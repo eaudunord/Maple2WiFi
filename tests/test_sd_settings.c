@@ -266,6 +266,10 @@ int main(void){
     assert(web_request(buf,n,host,&body)==2);
     web_fields f;
     assert(web_form(body,&f) && !strcmp(f.ssid,saved.secret.ssid) && !strcmp(f.password,saved.secret.pass));
+    strcpy(buf,"action=save&bulk=768&bulkmax=1012&bulkapp=1&autold=0&github=1&priority=1&autoarm=0");
+    assert(web_form(buf,&f) && !strcmp(f.bulk,"768") && !strcmp(f.bulkmax,"1012") && !strcmp(f.bulkapp,"1"));
+    strcpy(buf,"action=save&bulkapp=1&bulkapp=0");assert(!web_form(buf,&f));
+    strcpy(buf,"action=save&bulkmax=10120");assert(!web_form(buf,&f));
     strcpy(buf,"pin=11111111&action=test&ip=%00");assert(!web_form(buf,&f));
     strcpy(buf,"pin=11111111&action=test&ip=%");assert(!web_form(buf,&f));
     strcpy(buf,"pin=11111111&action=test&action=save");assert(!web_form(buf,&f));

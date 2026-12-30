@@ -7,6 +7,12 @@
 #include "patch_report.h"
 #endif
 #define DBG_PORT 47980
+#ifdef M2W_LOG_SD
+static int log_card;
+static void sd_log_write(const char *,unsigned);
+#else
+#define log_card 0
+#endif
 static const volatile struct {char tag[16]; uint8_t host[4];}
     dbg_cfg={"MAPLE-DEBUG-01",{0}};
 static struct {
@@ -40,7 +46,7 @@ static void dbg_init(void){
 }
 static void dbg_event(const char *kind,const ip_addr_t *remote,unsigned port,
                       unsigned dc,unsigned lan,unsigned len,int rc){
-    if(ip_addr_isany(&dbg.host))return;
+    if(!log_card && ip_addr_isany(&dbg.host))return;
     if(dbg.count>=24){dbg.lost++;return;}
     dbg.items[dbg.count++]=(struct dbg_item){kind,sys_now(),*remote,port,dc,lan,len,rc};
 }
@@ -54,17 +60,41 @@ static void dbg_input(struct pbuf *p){
     dbg.raw++;
     dbg_event("WIFI7980",&from,h[i]*256+h[i+1],AFO_PORT,AFO_PORT,p->tot_len-i-8,0);
 }
+// Emit changes promptly and repeat snapshots to tolerate lost UDP logs.
+static unsigned connection_line(char *buf,unsigned cap,unsigned now){
+    static unsigned prev_seq,prev_id,stamp;
+    static const char *prev_route;
+    unsigned seq=0,release=0,source=0;
+#ifdef M2W_LOADER_BUS
+    seq=boot_seq;
+    release=boot_release;
+    source=boot_source;
+    if((seq&1) || seq!=boot_seq)return 0;
+#endif
+    const char *route=game_route(active);
+    if(prev_route && !strcmp(prev_route,route) && prev_id==active &&
+       prev_seq==seq && now-stamp<10000u)return 0;
+    char version[12]="unknown";
+    if(source)snprintf(version,sizeof version,"%u",release);
+    int n=snprintf(buf,cap,"GAME_STATUS session=%u route=%s loader=%s loader_source=%s\n",
+        active,route,version,source==2?"pico":source==1?"bundled":"unknown");
+    if(n<=0 || (unsigned)n>=cap)return 0;
+    prev_seq=seq;prev_id=active;prev_route=route;stamp=now;
+    return n;
+}
 static void dbg_poll(struct netif *sta){
-    if(ip_addr_isany(&dbg.host))return;
+    if(!log_card && ip_addr_isany(&dbg.host))return;
     uint32_t now=sys_now();
 #ifdef M2W_UPDATE
     if(!dbg.scan_len)
 #endif
     if(now-dbg.sent<100 || (!dbg.count && !negotiation.queued && !monitor_pending && now-dbg.beat<2000))return;
     dbg.sent=now;
+    int send_lan=!ip_addr_isany(&dbg.host);
     if(!ip4_addr_net_eq(&dbg.host,netif_ip4_addr(sta),netif_ip4_netmask(sta)) ||
-       ip4_addr_isbroadcast(&dbg.host,sta) || ip_addr_cmp(&dbg.host,netif_ip4_addr(sta)))return;
-    if(!dbg.pcb){
+       ip4_addr_isbroadcast(&dbg.host,sta) || ip_addr_cmp(&dbg.host,netif_ip4_addr(sta)))send_lan=0;
+    if(!send_lan && !log_card)return;
+    if(send_lan && !dbg.pcb){
         dbg.pcb=udp_new();
         if(!dbg.pcb){dbg.fail++;return;}
         udp_bind_netif(dbg.pcb,sta);
@@ -130,6 +160,7 @@ static void dbg_poll(struct netif *sta){
 #ifdef M2W_UPDATE
     len+=patch_report_line(dbg.msg+len,sizeof(dbg.msg)-len,now,active);
 #endif
+    len+=connection_line(dbg.msg+len,sizeof(dbg.msg)-len,now);
     static uint32_t compat_last;
     if(now-compat_last>=2000 && sizeof(dbg.msg)-len>=280){
         compat_last=now;
@@ -169,6 +200,10 @@ static void dbg_poll(struct netif *sta){
     }
     dbg.count-=i;
     memmove(dbg.items,dbg.items+i,dbg.count*sizeof(dbg.items[0]));
+#ifdef M2W_LOG_SD
+    if(log_card)sd_log_write(dbg.msg,len);
+#endif
+    if(!send_lan)return;
     struct pbuf *p=pbuf_alloc(PBUF_TRANSPORT,len,PBUF_RAM);
     if(!p){dbg.fail++;return;}
     memcpy(p->payload,dbg.msg,len);

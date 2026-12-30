@@ -142,3 +142,37 @@ The server logs `stage=offered` on the initial request. With reporting firmware,
 | idle | The associated session ended. A redial can start a new session using the same package. |
 
 The Pico repeats the snapshot approximately every ten seconds in existing debug datagrams. A fresh loader ticket resets it. No additional gameplay polls are required. The feature covers developer packages, not built-in fallback patches or games booted normally. An unavailable digest is reported as unknown. Earlier firmware supports only the server-side offer log.
+
+## Developer Ethernet session
+
+The [dcload-ip trial](game/dcload/README.md) uses DC01 on port D with the LD01 request layout. A 24-byte reply starts with 05 e0 c0 81, DC01, the echoed ticket and index. The last eight bytes are the game and selected workstation IPv4 addresses in network order. Index 2 requests the LAN address for a new standalone boot. The workstation address remains zero until the first well-formed dc-tool-ip 2.x VERS datagram from the same subnet. Only that address can then communicate over the upload session. Index 3 refreshes the connection and index 1 closes it. While the disc polls, the Pico refreshes a five-second watchdog indefinitely. Loss of the normal LAN address, DCNet selection or a stopped disc ends availability. The upload protocol has no authentication. Use a trusted LAN.
+
+Standalone dcload requests 1012 bytes at version 11 OPEN and uses the adapter grant. Older version 9 developer OPEN requests retain version 4 framing with a 512-byte cap. Both require an active standalone disc request. Only DATA with zero outgoing bytes grants receive credit. A retransmission must repeat the original request including its version. Only the selected LAN peer can exchange UDP with the game on port 53535. Other sessions keep their ordinary credit and routing rules.
+
+## Negotiated bulk transfers
+
+Version 10 selects application Ethernet. Version 11 selects restricted dcload Ethernet. Both keep the same version throughout a session. Use a new nonzero 16-bit session ID and sequence zero at OPEN. Operations use the v4 header with bytes 9 and 10 forming a big-endian 16-bit field. All operations share the sequence and duplicate-reply cache.
+
+| Op | Request | Response |
+| ---: | --- | --- |
+| 1 OPEN | Requested bytes, no payload | Granted bytes, no payload |
+| 2 DATA | Outbound byte count and payload | Inbound byte count and payload |
+| 3 CLOSE | Zero, no payload | Zero, no payload |
+| 4 RESIZE | Requested bytes, no payload | Granted bytes, no payload |
+| 5 ECHO | Version 10 only, payload byte count and bytes | Identical payload, or four big-endian bytes of the Pico microsecond timer for an empty request |
+
+OPEN and RESIZE accept zero for the saved default or 128 through 1012 bytes in multiples of four. The Pico clamps requests to its maximum. Disabling application requests forces the default. A resize takes effect on acknowledgment without flushing queued bytes. If an ACK is lost, retry the exact same frame. DATA and ECHO can carry unaligned lengths up to the grant. Exclude final padding from the byte count. ECHO bypasses both Ethernet queues. Timer differences use unsigned subtraction.
+
+A maximum frame uses all 255 Maple parameter words. Reserve 1024 bytes for the response and another 1024 bytes plus two DMA descriptor words for transmission. See [the application guide](game/dcload/BULK.md) and [tests/test_bulk.c](tests/test_bulk.c).
+
+## Boot loader
+
+The [LD01 protocol and signed loader descriptor](LOADER.md#wire-format) let a bootstrap request a cached stage 2 before the catalog or game is opened. Keep this protocol available to previously burned discs.
+
+## Loader and route diagnostics
+
+LD01 page zero contains the 192-byte descriptor. Each subsequent page carries 192 compressed payload bytes with padding in the final page. The automatic game bootstrap reads only the descriptor via LD01, then uses LD02 pages with 1012 data bytes. Neither operation opens an Ethernet session or changes the driver selected by a game.
+
+Before jumping, the dcload bootstrap sends a best-effort 16-byte Maple request with command LP01 for a verified Pico image or LB01 for the bundled image. The command is followed by the nonzero release number and ticket 0x4d325731, both big-endian. The reply uses LD01 framing with the requested command, echoed ticket and release, and zero padding. Boot does not depend on receiving this reply. An LD01 header read clears the prior selection.
+
+GAME_STATUS records the latest reported handoff and current route on change and periodically in debug packets. The loader fields describe the bootstrap selection, independent of PATCH_BUILD. They do not attest to execution. DIRECT and VPN follow the OLED lobby policy. DCNET requires a live DCNet tunnel. RAW is a separate transparent dial connection. IDLE means no live connection. DC_START and DC_READY are DCNow events.

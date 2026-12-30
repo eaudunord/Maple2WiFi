@@ -2,6 +2,8 @@
 
 For normal use, follow the [installation guide](README.md). You can install [Maple2WiFi.uf2](firmware/Maple2WiFi.uf2) without compiling anything.
 
+For the [dcload-ip hardware trial](game/dcload/README.md), boot the standalone passthrough disc on a trusted LAN and send homebrew to the displayed Dreamcast address with dc-tool-ip. The separate game image automatically selects the Pico loader or bundled recovery.
+
 ## Build the adapter firmware
 
 Use Linux or WSL with CMake, an Arm embedded GCC toolchain, Python 3.10 or newer, and [Pico SDK 2.3.1](https://github.com/raspberrypi/pico-sdk/tree/2.3.1) with its submodules. Set `PICO_SDK_PATH` to the SDK directory. The SDK may fetch picotool on the first build.
@@ -23,6 +25,8 @@ The [companion project](https://github.com/eaudunord/openMenu-Virtual-Folder-Bun
 cmake -S game/shared -B build/shared -DCMAKE_TOOLCHAIN_FILE="$KOS_TOOLCHAIN"
 cmake --build build/shared
 ```
+
+See [Loader updates](LOADER.md) for the two-stage boot process and signing instructions. Use the complete bootstrap for both launch paths.
 
 Copy `build/shared/M2W.BIN` to Card Manager's `tools/openMenu` directory and regenerate the GDEMU menu. The default build gets game packages from the adapter. The optional `M2W_DIAGNOSTIC_DIR` setting embeds local test residents and requires separate builds of the relevant games. It is unnecessary for the downloadable packages.
 
@@ -51,6 +55,7 @@ Burn the CDI as a disc image. Boot it with the controller in A and the adapter i
 The [downloadable packages](patches/packages/README.md) and the trial builders have separate release histories. Six packaged drivers retain their previous compiled layouts with the diagnostic border writes disabled in place. These are Culdcept II, Quake III Arena, Unreal Tournament and the three PSO Ver. 2 regions. A fresh build can differ in size and hash. Use the symbols from the exact build under test.
 
 - [How packages work](game/runtime/PACKAGES.md)
+- [Community patch sources and offline manifest builder](PATCH-SOURCES.md)
 - [Authoring patches](game/runtime/AUTHORING.md) and [handling executable reloads](game/runtime/RELOAD.md)
 - [Windows CE games](game/runtime/WINCE.md) and [Phantasy Star Online](game/runtime/pso/README.md)
 - [Compatibility scanner](tools/COMPATIBILITY.md) and [library detection](tools/LIBRARIES.md)

@@ -78,12 +78,12 @@ static void update_poll(struct netif *sta,int wifi){
         "REJECT_JUMP","REJECT_LOAD","REJECT_MIDDLE_CRC","REJECT_SUFFIX_CRC",
         "REJECT_WORK_1544","REJECT_WORK_1548","LAUNCH","GAME_CRC","INSTALLED"
     };
-    if(ip_addr_isany(&dbg.host)){
+    if(!log_card && ip_addr_isany(&dbg.host)){
         exit_out=exit_in;
         tracing=0;scan_pending=0;
     }
     unsigned i=exit_out;
-    if(i!=exit_in && !dbg.scan_len && wifi && !ip_addr_isany(&dbg.host)){
+    if(i!=exit_in && !dbg.scan_len && (log_card || (wifi && !ip_addr_isany(&dbg.host)))){
         unsigned stage=exit_records[i%16].stage;
         dbg.scan_len=snprintf(dbg.scan,sizeof dbg.scan,
             "CHUCHU_EXIT id=%u stage=%s value=%08x lost=%u\n",
@@ -91,7 +91,7 @@ static void update_poll(struct netif *sta,int wifi){
         exit_out=i+1;
     }
     if(tracing && !scan_pending && sys_now()-trace_start>120000)tracing=0;
-    if(scan_pending && !dbg.scan_len && wifi && !ip_addr_isany(&dbg.host)){
+    if(scan_pending && !dbg.scan_len && (log_card || (wifi && !ip_addr_isany(&dbg.host)))){
         // UP01 debug record. Send diagnostics through the ordinary debug path.
         if(dbg.count<24){
             uint8_t *p=scan_record;
@@ -106,6 +106,7 @@ static void update_poll(struct netif *sta,int wifi){
     }
     if(update_state!=REQUESTED && package_state!=PKG_REQUEST)return;
     unsigned now=sys_now();
+    int first_poll=!updater.running;
     if(!updater.running){
         updater.running=1;updater.index=0;updater.started=now;updater.sent=now-250;
         uint64_t nonce=get_rand_64();
@@ -115,7 +116,13 @@ static void update_poll(struct netif *sta,int wifi){
         memcpy(updater.query,updater.package?"GET3":"GET2",4);memcpy(updater.query+4,&nonce,8);
     }
     if(updater.package){
-        if(updater.index==BUNDLE_PAGES || updater.missing || !patch_enabled || !wifi || ip_addr_isany(&patch_host)
+#ifdef M2W_FEEDS
+        int prefer_github=package_lookup(wifi,first_poll);
+        if(prefer_github<0)return;
+#else
+        int prefer_github=0;
+#endif
+        if(prefer_github || updater.index==BUNDLE_PAGES || updater.missing || !patch_enabled || !wifi || ip_addr_isany(&patch_host)
            || now-updater.started>3000){
             uint8_t *buf=banks[current^1];
             const char *source="server";
@@ -127,10 +134,14 @@ static void update_poll(struct netif *sta,int wifi){
                     int saved=package_store(buf,updater.query+4,updater.tag);
                     dbg_event(saved?"PACKAGE_SAVED":"PACKAGE_RAM",IP_ADDR_ANY,0,little(buf+8),0,0,0);
                 }
+#ifdef M2W_FEEDS
+            }else if(prefer_github){
+                source=disc_label;valid=1;
+#endif
             }else if(card_present && sd_package(package_id,buf) && package_shape(buf,little(buf+8))){
                 source="sd";
                 valid=1;
-            }else if(!updater.missing && repository_paired && updater.index<BUNDLE_PAGES){
+            }else if(patch_enabled && !updater.missing && repository_paired && updater.index<BUNDLE_PAGES){
                 source="flash";
                 valid=package_find(buf)>=0;
                 if(valid)dbg_event("PACKAGE_CACHE",IP_ADDR_ANY,0,little(buf+8),0,0,0);

@@ -33,7 +33,7 @@ static void trace_frame(TraceStream *s,unsigned dir){
     }
 }
 static void trace_serial(unsigned dir,const uint8_t *p,unsigned n){
-    if(ip_addr_isany(&dbg.host) || network_up)return;
+    if((!log_card && ip_addr_isany(&dbg.host)) || network_up)return;
     TraceStream *s=&negotiation.stream[dir];
     s->bytes+=n;
     while(n--){

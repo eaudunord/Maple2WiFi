@@ -1,65 +1,34 @@
-# Send game patches from a computer
+# Local HTTP patches and diagnostics
 
-Use this option if you don't have a microSD card in the Pico2Maple or want to try new patches without moving the card. If you already use [patches on a card](patches/packages/README.md), you can skip this guide.
-
-## Prepare your computer
-
-Download and extract the [project ZIP](https://github.com/eaudunord/Maple2WiFi/archive/refs/heads/main.zip). Install [Python 3.10 or newer](https://www.python.org/downloads/). Open a terminal in the extracted folder containing `setup_server.py`.
-
-Run these commands once for a new server.
+Use the [LAN source guide](SETTINGS-TEST.md#test-a-lan-patch) for keys, addresses and setup. From the project directory, run the following with your PC address. Install Python 3.10 or later first.
 
 ```sh
-python setup_server.py
 python -m pip install cryptography
+python patch_http.py --init-key --bind 192.168.0.21
 ```
 
-This creates a folder named `paired-patches` with the game files and a unique key. Keep that folder private. If you already have one, keep your key and copy new files into its `packages` subfolder.
-
-## Pair the adapter
-
-Find the computer's home network address before connecting to setup Wi-Fi. In the examples, replace **192.0.2.20** with that address and **192.0.2.45** with the adapter address shown after it reconnects to your home network.
-
-**Without an adapter card**, stay in openMenu, disconnect Ethernet and hold the yellow button for ten seconds. Join the temporary Wi-Fi network shown on the adapter. Run this command and enter the displayed key and PIN when prompted.
+Omit --init-key after first use. Copy the displayed base URL and public key into **Advanced > Add source**. Save and restart. Give it priority 1 for local tests. Keep the private key in your profile. To receive logs too, stop the standalone server and use the following with your PC and Pico addresses.
 
 ```sh
-python setup_pico.py --pair paired-patches/patch.key --patch-host 192.0.2.20 --ota
+python patch_http.py --export-only
+python debug_server.py --bind 192.168.0.21 --pico 192.168.0.42 --http-site build/local-source
 ```
 
-This replaces the adapter's service settings. Include `--vpn profiles` if you use [VPN profiles](VPN.md) and `--debug-host 192.0.2.20` if you want logs. Omitting these options disables those features. Reconnect the computer and adapter to your home network before continuing.
-
-**With an adapter card**, use a new or backed-up FAT32 card. Insert it in the computer and run the following command. Select the Pico2Maple card carefully. Enable patch downloads when prompted.
-
-```sh
-python setup_sd.py --pair paired-patches/patch.key --patch-host 192.0.2.20
-```
-
-Eject the card and insert it into the powered-off adapter. The first boot imports the settings. Until that succeeds the card can contain the Wi-Fi password in plain text.
-
-## Start the server
-
-```sh
-python debug_server.py --bind 192.0.2.20 --pico 192.0.2.45 --patches paired-patches
-```
-
-Keep that window open when launching the game. Allow UDP port 47980 on your home network if your firewall asks. Press **Ctrl+C** to stop the server.
-
-Add or replace files in `paired-patches/packages`. Keep one file per game version. The server reads changes on the next launch. A copy from the server can take priority over a card or cached copy. Only install patches from a trusted source.
+Enable UDP debug logging to the PC in Advanced. The combined server restricts HTTP and UDP to the configured Pico. Use --packages trials and a fresh --site directory when exporting a different selection.
 
 ## Check the active package
 
 With logging enabled, find the game's `PATCH_BUILD` line with `stage=session`. The `build` field contains the first 12 characters of the package SHA-256. Compare it with [SHA256SUMS](patches/packages/SHA256SUMS). The catalog revision and an offer from the server alone cannot tell you which build ran. DCNet can change the in-memory package for Hundred Swords and Rune Jade, so check the route and package label too.
 
-To test a separate folder, append `--package-dir trials` to the server command. The folder replaces the normal package directory for that run. The pairing key and base catalog still come from `--patches`. Remove the option and restart the server to switch back.
 
 For a report, include the game and region, build, route, session number and relevant events. Measure intervals from the Pico's millisecond timestamps. Packet counters accumulate across sessions until reboot. Redact addresses, player details and private paths before sharing an excerpt.
 
 ## Game server redirects
 
-The Pico can update [DreamPi’s redirect list](https://shumania.ddns.net/dnat.txt) without a computer or SD card. It starts with its last saved download or the built-in list. Before the game loader starts, the Pico checks for an update while idle. A paired server can supply the list. If one is unavailable, the Pico synchronizes its clock and downloads the file directly over HTTPS. Starting a game takes priority over the download.
+The Pico can update [DreamPi’s redirect list](https://shumania.ddns.net/dnat.txt) without a computer or SD card. It starts with its last saved download or the built-in list. Before the game loader starts, the Pico checks for an update while idle. The Pico synchronizes its clock and downloads the file directly over HTTPS. Starting a game takes priority over the download.
 
 A changed direct download is saved in spare flash space. If that space is full, the new list works until restart. The adapter keeps the previous list if the download fails. Your custom Alien Front Online server takes priority. A redirect to a private VPN server requires a matching VPN route.
 
-The optional paired server refreshes its own cache at startup and every six hours. Paired updates stay in Pico memory until restart.
 
 With diagnostics enabled, look for `COMPAT` in the log. Compare counts before and after a test. They accumulate until the adapter restarts.
 

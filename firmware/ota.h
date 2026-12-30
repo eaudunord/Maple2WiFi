@@ -40,6 +40,11 @@ static struct {
     _Alignas(4) uint8_t header[4096],sector[4096];
 } ota;
 
+#ifdef M2W_FEEDS
+// 1 checks only, 2 holds a verified offer, 3 permits this digest once.
+static unsigned local_probe;
+static uint8_t local_hash[32];
+#endif
 static int ota_mac(const uint8_t *key,const uint8_t *buf,size_t n,uint8_t *out){
     return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),key,32,buf,n,out)==0;
 }
@@ -115,6 +120,9 @@ static void ota_stop(const char *why){
         panel_message("UPDATE STOPPED",why);
         dbg_event("OTA_STOP",&patch_host,0,0,0,ota.index,-1);
     }
+#ifdef M2W_FEEDS
+    if(local_probe==1 || local_probe==3)local_probe=0;
+#endif
     ota.size=ota.received=ota.waiting=0;
     ota.check_at=sys_now()+10000;
 }
@@ -162,6 +170,13 @@ static void ota_accept(unsigned n){
         if(n!=36)return;
         unsigned size=little(ota.plain);
         if(size<=4096 || size>OTA_LIMIT || size%256)return;
+#ifdef M2W_FEEDS
+        if(local_probe==1){
+            memcpy(local_hash,ota.plain+4,32);
+            local_probe=2;ota.waiting=0;return;
+        }
+        if(local_probe==3 && memcmp(local_hash,ota.plain+4,32)){ota_stop("OFFER CHANGED");return;}
+#endif
         ota.size=size;ota.progress=-1;ota.start=sys_now();
         memcpy(ota.query+28,ota.plain+4,32);
         panel_message("FIRMWARE UPDATE","PREPARING SLOT");
@@ -227,7 +242,11 @@ static void ota_poll(struct netif *sta,int wifi){
         dbg_event("OTA_RUNNING",&patch_host,0,0,0,ota.version,0);
     }
 #ifdef M2W_SD_CONFIG
+#ifdef M2W_FEEDS
+    if(local_probe==2 || (!ota_allowed && !local_probe))return;
+#else
     if(!ota_allowed)return;
+#endif
 #endif
     if(!wifi || ota_busy() || !cache_victim_ready || ip_addr_isany(&patch_host) ||
        !ip4_addr_net_eq(&patch_host,netif_ip4_addr(sta),netif_ip4_netmask(sta)) ||

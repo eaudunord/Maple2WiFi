@@ -34,6 +34,17 @@ static int forward_packet(struct pbuf *p,struct netif *input,bool private_frame)
     uint8_t *u=h+ihl;
     unsigned sport=u[0]*256u+u[1],dport=u[2]*256u+u[3],len=total-ihl;
     if(!sport || !dport)goto done;
+#ifdef M2W_DCLOAD
+    bool developer=active && active==dev_token;
+    if(developer){
+        const ip_addr_t *host=out?&dst:&src;
+        if(!dev_enabled(time_us_32()) || game_ip.addr!=dev_game || proto!=IP_PROTO_UDP ||
+           (out?sport:dport)!=53535 || !ip4_addr_netcmp(host,&game_ip,&game_mask) ||
+           host->addr==game_lease.addr || host->addr==game_router.addr ||
+           ip4_addr_isbroadcast(host,game_lan) || (out && !dev_client) ||
+           (dev_client && host->addr!=dev_client))goto done;
+    }
+#endif
     if(!out && !network_up){
         // Only the precise established/dialing raw modem tuple belongs to
         // local TCP. A temporary input identity is never registered for routing.
@@ -61,11 +72,22 @@ static int forward_packet(struct pbuf *p,struct netif *input,bool private_frame)
     }
     if((proto==IP_PROTO_TCP || u[6] || u[7]) &&
        inet_chksum_pseudo(b,proto,len,&src,&dst))goto done;
+#ifdef M2W_DCLOAD
+    // Only a valid dc-tool 2.x VERS request can select the LAN workstation.
+    if(developer && !out && !dev_client){
+        if(len!=20 || u[4] || u[5]!=20 || ihl!=20 ||
+           pbuf_memcmp(b,8,"VERS\0\2",6) || pbuf_memcmp(b,16,"\0\0\0\0",4))goto done;
+        dev_client=src.addr;
+    }
+#endif
     ip_addr_t remote=out?dst:src;
     if(out)src=game_ip;else dst=console;
     uint32_t target=out?redirect_to(dst.addr,dport,proto):0;
     if(out && proto==6 && afo_lobby(&dst,dport) && afo_server.addr!=lwip_htonl(0x92b987b3u))
         target=afo_server.addr;
+#ifdef M2W_DCLOAD
+    if(developer)target=0;
+#endif
     // Private replacement servers are reachable only via the selected tunnel.
     if(target && (compat_private(target) || target==game_ip.addr ||
        !direct_unicast(&(ip_addr_t){.addr=target}))){fixes.blocked++;goto done;}
@@ -165,7 +187,7 @@ static int forward_packet(struct pbuf *p,struct netif *input,bool private_frame)
         else timing.skipped++;
     }
 #endif
-    if(!ip_addr_isany(&dbg.host)){
+    if(log_card || !ip_addr_isany(&dbg.host)){
         const char *kind=proto==IP_PROTO_TCP?(out?"TCP_TX":"TCP_RX"):(out?"UDP_TX":"UDP_TO_PPP");
 #ifdef M2W_BBA
         if(!out && proto==IP_PROTO_UDP && active==ethernet_token)kind="UDP_TO_BBA";

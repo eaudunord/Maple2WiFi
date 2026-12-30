@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stdatomic.h>
 #include <string.h>
+#ifdef M2W_DCLOAD
+#include "dcload_gate.h"
+#endif
 #define MAX_DATA 192
 #define SERIAL_RX6 224
 // Direct mode reports a virtual DTE rate. It does not pace Maple packets.
@@ -90,11 +93,17 @@ static unsigned requested_session(uint32_t now){
 // Wire bytes follow the Maple header, in most significant byte order.
 // Internal tokens distinguish restarts that reuse a 16-bit game session ID.
 #ifdef M2W_BBA
+#include "bulk.h"
 #define FRAME_DATA 512
+#define WIRE_CAP BULK_MAX
+// Core 0 sets policy before launching the Maple core. Only core 1 changes the grant.
+static bulk_config link_bulk;
+static unsigned bulk_active;
 #else
 #define FRAME_DATA MAX_DATA
+#define WIRE_CAP FRAME_DATA
 #endif
-static uint8_t reply[12+FRAME_DATA],previous[12+FRAME_DATA+16];
+static uint8_t reply[12+WIRE_CAP],previous[12+WIRE_CAP+16];
 static unsigned cached,session,expected,generation;
 #ifdef M2W_BBA
 static atomic_uint ethernet_token;
@@ -111,18 +120,46 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
     if(size<12 || q[0]*4u+4!=size || q[1]!=0xc0 || q[2]!=0xe0 || q[3]!=0x80)return 0;
     unsigned id=q[4]*256u+q[5], seq=q[6]*256u+q[7];
     unsigned op=q[8],n=q[9],credit=q[10];
-    unsigned extra=0,route_open=0;
+    unsigned extra=0,route_open=0,negotiated=0,requested=0;
     unsigned version=1;
 #ifdef M2W_BBA
+    if(q[11]==10 || q[11]==11){
+        version=q[11];negotiated=1;
+        if(version==11){
+#ifdef M2W_DCLOAD
+            if(op==1 && !dev_enabled(now))return 0;
+            route_open=2;
+#else
+            return 0;
+#endif
+        }
+        if(op==1 || op==4){
+            requested=(n<<8)|credit;
+            if(requested && !bulk_valid(requested))return 0;
+            n=credit=0;
+        }
+    }
     if(q[11]==3 || q[11]==4 || q[11]==6)version=q[11];
     // Route-aware OPEN only. Negotiate regular v4 for the entire stream.
     if(q[11]==8 && op==1){version=4;route_open=1;}
+#ifdef M2W_DCLOAD
+    // A dedicated OPEN selects a restricted developer session. DATA uses v4.
+    if(q[11]==9 && op==1){
+        if(!dev_enabled(now))return 0;
+        version=4;route_open=2;
+    }
+#endif
     // Instrumented UT DATA is v4 plus a fixed, padded-outside-payload trailer.
     // Consume it even when logs are disabled. OPEN, CLOSE and replies stay v4.
     if(q[11]==5 && op==2){version=4;extra=16;}
-    if(version==4){
+    if(version==4 || negotiated){
         n=(n<<8)|credit;
-        credit=op==2?FRAME_DATA:0;
+        credit=op==2?(negotiated?bulk_active:FRAME_DATA):0;
+#ifdef M2W_DCLOAD
+        // Only empty developer polls grant RX credit. A response generated
+        // inside process_pkt() must not recursively fill its reassembly buffer.
+        if(n && desired && desired==dev_token)credit=0;
+#endif
     }
 #endif
 #ifdef M2W_TIMING
@@ -130,6 +167,9 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
 #endif
     unsigned rx_limit=version==4?FRAME_DATA:version==6?SERIAL_RX6:MAX_DATA;
     unsigned tx_limit=version==4?FRAME_DATA:MAX_DATA;
+#ifdef M2W_BBA
+    if(negotiated)tx_limit=rx_limit=bulk_active;
+#endif
 #ifdef M2W_LINK_REPLAY
     // Offline only. No production endpoint until a peer transport owns this
     // session. One length bit plus seven bits of four-byte receive credit.
@@ -141,9 +181,10 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
         tx_limit=rx_limit=384;
     }
 #endif
+    unsigned echo=version==10 && op==5;
     if(!id || (!extra && !route_open && q[11]!=version) ||
        n>tx_limit || credit>rx_limit ||
-       size!=12+((n+3)&~3u)+extra || op<1 || op>3 || (op!=2 && (n || credit)) ||
+       size!=12+((n+3)&~3u)+extra || op<1 || (op>3+negotiated && !echo) || (op!=2 && !echo && (n || credit)) ||
        (op==1 && seq))return 0;
     unsigned new_mode=0;
 #ifdef M2W_BBA
@@ -158,8 +199,11 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
         if(generation==expired_token)expired_token=0;
         last_poll=now;
 #ifdef M2W_BBA
+#ifdef M2W_DCLOAD
+        dev_token=route_open==2?generation:0;
+#endif
         ethernet_version=version;
-        ethernet_token=(version==3 || version==4)?generation:0;
+        ethernet_token=(version==3 || version==4 || negotiated)?generation:0;
 #endif
         desired=generation;
     }
@@ -183,6 +227,20 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
         // Once CLOSE arrives the game grants no more receive credit. Free
         // space so the network side can drain any final outgoing bytes.
         down.tail=down.head;
+    }
+    // The application test never injects an Ethernet frame. Cache the original
+    // response (including timestamp samples) before acknowledging any retry.
+    if(echo){
+        memcpy(previous,q,size);
+        memcpy(reply,q,size);
+        reply[1]=0xe0;reply[2]=0xc0;reply[3]=0x81;
+        if(!n){
+            reply[0]=3;reply[10]=4;
+            for(unsigned i=0;i<4;i++)reply[12+i]=now>>(24-i*8);
+            size=16;
+        }
+        expected=(expected+1)&65535;
+        return cached=size;
     }
     if(used(&up)+n>CAP){flow_busy++;return 0;}
     memcpy(previous,q,size);
@@ -219,7 +277,14 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
     reply[0]=2+padded/4; reply[1]=0xe0; reply[2]=0xc0; reply[3]=0x81;
     memcpy(reply+4,q+4,8); reply[9]=m;
 #ifdef M2W_BBA
-    if(version==4){reply[9]=m>>8;reply[10]=m;}
+    if(version==4 || negotiated){
+        unsigned field=m;
+        if(negotiated && (op==1 || op==4)){
+            bulk_active=bulk_grant(version==11?link_bulk:(bulk_config){0},requested);
+            field=bulk_active;
+        }
+        reply[9]=field>>8;reply[10]=field;
+    }
 #ifdef M2W_LINK_REPLAY
     if(version==7)reply[10]=(m>>8)<<7;
 #endif
@@ -229,7 +294,7 @@ static unsigned process_frame(const uint8_t *q,unsigned size,unsigned now){
 #endif
     reply[11]=version;
 #ifdef M2W_BBA
-    if(route_open && dcnet_bba_token==desired)reply[11]=8;
+    if(route_open==1 && dcnet_bba_token==desired)reply[11]=8;
 #endif
     // Only the last word can include padding. Do not clear the payload twice.
     if(m!=padded)memset(reply+12+m,0,padded-m);

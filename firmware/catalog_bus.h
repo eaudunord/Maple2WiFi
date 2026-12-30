@@ -34,7 +34,17 @@ static void exit_record(unsigned stage,unsigned value){
     exit_records[i%16].value=value;
     exit_in=i+1;
 }
-static uint8_t catalog_frame[208];
+// A single Maple writer publishes the last handoff. A header read alone
+// clears stale evidence, including when booting an older bootstrap.
+static atomic_uint boot_seq,boot_release,boot_source;
+static void boot_publish(unsigned source,unsigned release){
+    unsigned i=boot_seq;
+    boot_seq=i+1;
+    boot_release=release;
+    boot_source=source;
+    boot_seq=i+2;
+}
+static uint8_t catalog_frame[1024];
 static uint32_t little(const uint8_t *p){
     uint32_t v; memcpy(&v,p,4);return v;
 }
@@ -42,6 +52,22 @@ static uint32_t wire32(const uint8_t *p){return __builtin_bswap32(little(p));}
 static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
     uint8_t *r=catalog_frame;
     unsigned op=wire32(q+8),token=wire32(q+12);
+    if(size==16 && token==0x4d325731 && op &&
+       (!memcmp(q+4,"LB01",4) || !memcmp(q+4,"LP01",4))){
+        boot_publish(q[5]=='P'?2:1,op);
+        memset(r,0,208);
+        memcpy(r,"\x33\xe0\xc0\x81",4);
+        memcpy(r+4,q+4,4);
+        memcpy(r+8,q+12,4);memcpy(r+12,q+8,4);
+        return r;
+    }
+#ifdef M2W_LOADER_BUS
+    if(size==16 && !memcmp(q+4,"LD02",4))return loader_reply(q,r);
+    if(size==16 && !memcmp(q+4,"LD01",4)){
+        if(!op && token==0x4d325731)boot_publish(0,0);
+        return loader_reply(q,r);
+    }
+#endif
     if(size==16 && !memcmp(q+4,"PS01",4) && op>=0xcc000000 && op<=0xcc00000d){
         exit_record(op&255,token);
         memset(r,0,208);
