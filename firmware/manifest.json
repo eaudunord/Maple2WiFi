@@ -1,18 +1,20 @@
 {
   "firmware": {
     "repo": "eaudunord/Maple2WiFi",
-    "tag": "v0.5.0-beta.5",
-    "generation": 5,
-    "release": 5,
+    "tag": "v0.9.0-beta.2",
+    "generation": 11,
+    "release": 2148073559,
+    "version": "0.9.0-beta.2",
+    "notes": "Bundled Loader 5, coordinated updates and URL-based source setup. Upgrade from public Beta 5 over USB.",
     "rollback": false,
-    "version": "0.5.0-beta.5",
-    "notes": "Beta 5. Signed main channel with tagged firmware, loader and game patches. Install via USB when upgrading from the test channel. See BETA.md.",
+    "minimum_loader": 5,
+    "recommended_loader": 5,
     "format": "m2w-firmware-v1",
     "board": "pico2_w",
     "layout": "M2W-DUAL1-01",
-    "bytes": 1500160,
-    "sha256": "ea7983577a287faf4801b48dee9262fbf99b46770093f6e00e323619c18b2e50",
-    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/firmware/Maple2WiFi.uf2"
+    "bytes": 1330176,
+    "sha256": "8e5a20d2088417fa9c6c329e8f2d7b419781a8602a57ba9f114a8c3e3e12c6ca",
+    "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/firmware/Maple2WiFi.uf2"
   },
-  "signature": "dc07148d8d10b4be6afae16c60be03572be058aaedf582be6a3d95152ddcef652ccad58458b515c120a57678f68e58cdbc620340d08c3dd0fa37ce20ab297b0f"
+  "signature": "11e8c7d56dd9fc4c2d36787df729c97ebe4e12f90791192d19c44b7d0279d4cf40fb92d5ff2b41b7e01a02bf567cd650eea00ddce7f859c398b2cc6f3a82dd0f"
 }

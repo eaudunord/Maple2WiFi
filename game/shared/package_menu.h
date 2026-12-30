@@ -16,7 +16,7 @@ static int package_page(unsigned page){
 #include "ce_boot.h"
 static void package_launch(uint8_t *image,unsigned total){
     uint8_t id[32];
-    show("Checking developer packages...");
+    show("Looking for a patch...");
     image_digest(image,IP_SIZE+bytes,id);
     for(unsigned i=0;i<8;i++)query[i+3]=__builtin_bswap32(rd(id+i*4));
     query[11]=bytes;
@@ -28,22 +28,49 @@ static void package_launch(uint8_t *image,unsigned total){
     snprintf(package_note,sizeof package_note,"Package %02X%02X%02X%02X / %s",
              id[0],id[1],id[2],id[3],state==2?"Unavailable":state?"Skipped":"Timed out");
     if(state!=1)return;
+    unsigned medium=response[12]&255;
+    char provider[36]={0};
+    for(unsigned i=0;i<8;i++)wr((uint8_t*)provider+i*4,__builtin_bswap32(response[4+i]));
+    if(!provider[0])strcpy(provider,"Unknown");
     if(!package_page(0) || !package_header(package_data,id,bytes)){
         strcpy(package_note,"Invalid package header or read error.");
         show("Invalid developer package. Skipping.");thd_sleep(1200);return;
     }
     int ce=!memcmp(image+96,"0WINCEOS.BIN    ",16);
     if(ce && memcmp(package_data,"MWP1",4))unsupported("WinCE requires an OS edit package.");
-    menu("Local developer package");
-    line(6,(char*)package_data+80);
-    line(7,package_data[1]=='R'?"Resident code in low RAM":"Executable edits only");
-    line(8,"A Run trusted package   Y Other options");
-    line(9,"B Boot normally");
-    unsigned key=press();
-    if(key==CONT_B)stock();
-    if(key!=CONT_A)return;
+    // Keep the original package label available, even when the summary
+    // separates a region or simplifies an adapter description.
+    const char *full=(const char*)package_data+80;
+    char name[48],region[32],prefix[12];
+    strcpy(name,full); // header validation requires a terminator by byte 127
+    char *suffix=strstr(name," - ");
+    if(suffix){*suffix=0;suffix+=3;}
+    char *area=strrchr(name,' ');
+    if(area && (!strcmp(area," US") || !strcmp(area," JP") || !strcmp(area," PAL"))){
+        *area++=0;
+        snprintf(region,sizeof region,"%s / %.6s",area,(char*)disc+74);
+    }else snprintf(region,sizeof region,"%.6s",(char*)disc+74);
+    const char *kind=package_data[1]=='R'?"Resident hook":"Executable edits";
+    if(memchr(package_data+80,0,44) && !memcmp(package_data+124,"C1",2))
+        medium=package_data[126]=='B'?1:package_data[126]=='M'?2:0;
+    const char *summary=medium==1?"BBA emulation":medium==2?"Modem emulation":"Unspecified";
+    snprintf(prefix,sizeof prefix,"%08X",hash);
+    unsigned selected=0;
+    for(;;){
+        ready_screen(name,summary,region,provider);
+        selected=choose(selected);
+        if(selected==1)stock();
+        if(!selected)break;
+        card();label(70,153,500,body,mint,"Patch details");
+        label(70,181,500,body,white,full);
+        detail_row(0,"Boot CRC32",prefix);
+        detail_row(1,"Patch type",kind);
+        detail_row(2,"Patch source",provider);
+        actions("Back",NULL,NULL);
+        choose(0);
+    }
     unsigned length=rd(package_data+8);
-    show("Reading and verifying package...");
+    show("Verifying patch...");middle(286,body,dim,name);
     for(unsigned page=1;page*192<length;page++)
         if(!package_page(page))unsupported("Package read failed.");
     if(ce)ce_prepare(image,bytes);

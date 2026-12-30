@@ -1,0 +1,136 @@
+{
+  "id": "outtrigger-us-bba",
+  "title": "Outtrigger",
+  "region": "US",
+  "revision": "V1.003",
+  "product": "MK-51102",
+  "version": "1.0.0",
+  "author": "Maple2WiFi",
+  "description": "Broadband driver for the original US release. Allows six DHCP discovery attempts on DCNet and three on normal routing.",
+  "translations": {
+    "pt-BR": {
+      "description": "Driver de banda larga para a versão americana original. Permite seis tentativas de descoberta DHCP na DCNet e três na conexão normal."
+    }
+  },
+  "boot": "1ST_READ.BIN",
+  "files": [
+    {
+      "path": "1ST_READ.BIN",
+      "change": "Adds the Maple Ethernet driver and redirects the startup, provider, finalizer, link check and DHCP discovery calls or data references in RAM.",
+      "original_sha256": "566adfd5c2415db6b062ae8b2e8875a654057bc38d5d8212c3f81b0de5a78fc8",
+      "representation": "Complete unmodified boot file read from the disc filesystem"
+    }
+  ],
+  "resident_hook": [
+    {
+      "start": "0x8c014000",
+      "end": "0x8c0147fc"
+    }
+  ],
+  "hook_evidence": "Rebuilt the US v1.003 package byte for byte with legacy.py. The local_image base in legacy.ld is 0x8c014000. The linked .text section ends at _relay_end (0x8c0147fc), where mutable _discover_attempts begins. _limit is 0x8c016b80. The original boot file is zero-filled over this span. Static check only. Runtime reuse by the game remains unverified.",
+  "memory": {
+    "game": [
+      {
+        "start": "0x8c0147fc",
+        "end": "0x8c014800",
+        "purpose": "Mutable DHCP discovery attempt count"
+      },
+      {
+        "start": "0x8c014800",
+        "end": "0x8c015280",
+        "purpose": "Link state, receive and DMA buffers, counters and alignment"
+      },
+      {
+        "start": "0x8c015280",
+        "end": "0x8c016b80",
+        "purpose": "Four transmit slots"
+      }
+    ]
+  },
+  "connection": "broadband",
+  "notes": "Use automatic IP and DNS. Select DCNet before launch if needed.",
+  "build": {
+    "source": "https://github.com/eaudunord/Maple2WiFi",
+    "revision": "85a456c28600e9b9d3942324db38bc9dcc5471b1",
+    "tools": "DreamSDK sh-elf GCC 13.2.0 and GNU Binutils 2.43 on PATH, Python 3.10+",
+    "command": "python game/runtime/legacy.py \"path/to/Outtrigger.gdi\" Outtrigger.m2w"
+  },
+  "verification": {
+    "static": "Rebuilt the package byte for byte. Compare SHA-256 with the package digest below. Check legacy.py and legacy.ld for targets and boundaries.",
+    "host": "No separate host test recorded for this package.",
+    "emulator": "No capture tied to this exact digest in this example.",
+    "hardware": "No console test tied to this exact digest in this example."
+  },
+  "write_reasons": {
+    "80": "Run driver initialization at startup.",
+    "16384": "Install the driver, constants and initial DHCP counter.",
+    "226204": "Start the Maple network provider.",
+    "226220": "Send frames through Maple.",
+    "226224": "Stop the Maple provider on shutdown.",
+    "226228": "Read the adapter MAC address.",
+    "1148016": "Use the driver counter only for DHCP discovery retries.",
+    "1150632": "Report adapter link readiness.",
+    "1150676": "Route the provider query through the driver.",
+    "1459264": "Run driver cleanup on finalization."
+  },
+  "release": 1,
+  "rollback": false,
+  "github": {
+    "repo": "eaudunord/Maple2WiFi",
+    "tag": "v0.9.0-beta.2",
+    "path": "patches/packages/Outtrigger.m2w"
+  },
+  "package": {
+    "format": "MWP1",
+    "disc_sha256": "304d6a188506e6ecd340dc2561828a81df3384f488de50f4ee5ef7b3023a769e",
+    "boot_bytes": 2882972,
+    "label": "Outtrigger US - BBA",
+    "bytes": 2292,
+    "sha256": "f9c43c3a9d346aea42803edf68284d29dae4ccbd2524f1830ad8a94c99c23685",
+    "writes": [
+      {
+        "offset": 80,
+        "bytes": 4
+      },
+      {
+        "offset": 16384,
+        "bytes": 2048
+      },
+      {
+        "offset": 226204,
+        "bytes": 4
+      },
+      {
+        "offset": 226220,
+        "bytes": 4
+      },
+      {
+        "offset": 226224,
+        "bytes": 4
+      },
+      {
+        "offset": 226228,
+        "bytes": 4
+      },
+      {
+        "offset": 1148016,
+        "bytes": 4
+      },
+      {
+        "offset": 1150632,
+        "bytes": 4
+      },
+      {
+        "offset": 1150676,
+        "bytes": 4
+      },
+      {
+        "offset": 1459264,
+        "bytes": 4
+      }
+    ],
+    "patched_boot_sha256": "f4cf1ec5c2f345b53b534eeca08d50765e73caa80b20dc296786acfd8b650190"
+  },
+  "resident_hook_bytes": 2044,
+  "resident_bytes": 11136
+}

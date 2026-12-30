@@ -64,3 +64,4 @@ server.list
 !/patches/*.bin
 !/packages/*.m2w
 !/releases/Maple2WiFi-Beta-5.zip
+!/releases/Maple2WiFi-0.9.0-beta.2.zip

@@ -15,6 +15,12 @@ target_compile_definitions(maple_net PRIVATE
     M2W_BBA=1 M2W_TIMING=1 M2W_USB_ETH=1 M2W_VPN=1
     PICO_STACK_SIZE=24576 PICO_CORE1_STACK_SIZE=4096
     PICO_CRT0_IMAGE_TYPE_TBYB=1 PICO_CRT0_VERSION_MAJOR=1 PICO_CRT0_VERSION_MINOR=0)
+set(M2W_MIN_LOADER 0 CACHE STRING "Minimum bootable stage 2 release")
+set(M2W_RELEASE "" CACHE STRING "Override compiled firmware release")
+target_compile_definitions(maple_net PRIVATE M2W_MIN_LOADER=${M2W_MIN_LOADER})
+if(M2W_RELEASE)
+    target_compile_definitions(maple_net PRIVATE M2W_FEED_RELEASE=${M2W_RELEASE})
+endif()
 option(M2W_FEED_BOOTSTRAP "Build a test client for the initial GitHub upgrade" OFF)
 if(M2W_FEED_BOOTSTRAP)
     set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS M2W_FEED_RELEASE=1)

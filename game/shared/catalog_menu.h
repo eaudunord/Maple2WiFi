@@ -54,25 +54,28 @@ static void menu(const char *msg){
     show(title);line(3,source_line);line(5,msg);
 }
 static void unsupported(const char *reason){
-    menu("Unsupported");line(6,reason);
-    line(8,"A Boot normally    Y Boot with debugging");
-    line(9,"Debug sends a scan. No networking hook.");
-    if(press()!=CONT_Y)stock();
+    notice("Unsupported",title,reason,"Diagnostics send a scan without a network patch.");
+    actions("Boot normally",NULL,"Send diagnostics");
+    if(choose(0)!=2)stock();
     show("Sending scan to the Pico...");
     for(unsigned j=0;j<4;j++)query[3+j]=__builtin_bswap32(rd(disc+64+j*4));
     query[7]=bytes;query[8]=detected.table;query[9]=detected.finalizer;
     query[10]=detected.block;query[11]=detected.probe;
     int sent=command(10,hash);
-    line(4,sent?"Pico accepted scan. Check PC log.":"No Pico acknowledgement.");
-    line(6,"Y Save scan to VMU A1   A Continue");
-    if(press()==CONT_Y){
+    card();label(70,163,490,body,mint,"Diagnostics");
+    label(70,210,490,body,white,title);
+    label(70,250,490,body,dim,reason);
+    label(70,290,490,body,dim,sent?"Scan sent to Pico":"No Pico acknowledgement");
+    actions("Boot normally",NULL,"Save report to VMU");
+    if(choose(0)==2){
         char filename[13],report[320];
         snprintf(filename,sizeof filename,"M2W-%08X",hash);
         snprintf(report,sizeof report,"Maple2WiFi unsupported\n%s\n%s\n%s\nbytes=%u DTE=%x final=%x slot=%x probe=%x timer=%x base=%x\n",
             title,source_line,reason,bytes,detected.table,detected.finalizer,detected.block,
             detected.probe,detected.timer,detected.base);
-        line(8,save_report(report,filename)?"Not saved. Check VMU or existing file.":"Saved. Press A to boot.");
-        press();
+        show(save_report(report,filename)?"Check VMU or existing file.":"Report saved");
+        actions("Boot normally",NULL,NULL);
+        choose(0);
     }
     stock();
 }
@@ -113,15 +116,16 @@ static void resident_launch(uint8_t *image,unsigned total,unsigned status){
     const int rgb=0;
 #endif
     unsigned mask=CONT_B;
-    menu("Verified resident / launch at your own risk");
+    card();
+    label(70,159,500,body,mint,"Resident options");
+    label(70,189,500,body,white,title);
     for(unsigned i=0;i<3;i++){
-        if(!rows[i])continue;
-        char option[36];
-        snprintf(option,sizeof option,"%c  %.27s","AYX"[i],(const char*)rows[i]+36);
-        line(7+i,option);mask|=keys[i];
+        if(!rows[i] && !(i==2 && rgb))continue;
+        badge(81,222+i*39,"AYX"[i]);
+        label(112,229+i*39,450,body,white,rows[i]?(const char*)rows[i]+36:"RGB only");
+        mask|=keys[i];
     }
-    if(rgb && !rows[2]){line(9,"X  RGB only");mask|=CONT_X;}
-    line(10,"B  Boot normally");
+    badge(81,363,'B');label(112,370,430,body,white,"Boot normally");
     unsigned key=press_allowed(mask);
     if(key==CONT_B)stock();
     if(crc(x,bytes)!=hash || crc(image,IP_SIZE)!=ip)unsupported("Image changed before launch.");
@@ -171,7 +175,7 @@ static void diagnostic_launch(uint8_t *image,unsigned total,unsigned status){
 #endif
         }else{
             line(8,"A Try resident    B Boot normally");
-            if(press()!=CONT_A)stock();
+            if(press_allowed(CONT_A|CONT_B)!=CONT_A)stock();
         }
         if(crc(x,bytes)!=p->crc || rd(x+44)!=p->original || p->length>0x1400)
             unsupported("Diagnostic verification failed.");
@@ -212,16 +216,22 @@ static void mounted_disc(void){
             if(timer_us_gettime64()-start>=10000000u || i>=40)break;
             thd_sleep(250);
         }
-        show(launch.retail?"GD-ROM not ready. Close lid and retry.":"Disc not ready / openMenu");
-        line(3,"First drive check");line(4,first);
-        line(5,"Last drive check");line(6,last);
-        snprintf(detail,sizeof detail,"Init x%u rc %d   Read x%u rc %d",attempts,init,reads,read_result);
-        line(7,detail);
-        line(8,"GD-ROM type 80   Ready state 1 or 2");
-        line(9,"A Retry   B Boot normally   Y Debug");
-        unsigned key=press();
-        if(key==CONT_B)stock();
-        if(key==CONT_Y){
+        notice("Disc read error","Could not read the game",
+               launch.retail?"Check that the disc is seated correctly":"Check the selected game image",
+               launch.retail?"and the lid is closed.":"on your GDEMU card.");
+        actions("Retry","Boot normally","Diagnostics");
+        unsigned key=choose(0);
+        if(key==1)stock();
+        if(key==2){
+            snprintf(detail,sizeof detail,"Init x%u rc %d   Read x%u rc %d",attempts,init,reads,read_result);
+            card();label(70,162,500,body,mint,"Drive diagnostics");
+            detail_row(0,"First check",first);
+            detail_row(1,"Last check",last);
+            detail_row(2,"Attempts",detail);
+            actions("Retry","Boot normally","Scan options");
+            key=choose(0);
+            if(key==0)continue;
+            if(key==1)stock();
             strcpy(title,"Drive check failed");
             strcpy(source_line,last);
             unsupported(detail);
@@ -233,20 +243,17 @@ int main(void){
     if(launch.retail){
     show("Stopping boot disc...");
     cdrom_spin_down();
-    show("Swap discs when the drive stops.");
-    line(4,"Insert the original Dreamcast GD-ROM.");
-    line(5,"Close the lid, then press A.");
-    line(7,"Controller on A / Maple2WiFi on D");
-    press_allowed(CONT_A);
+    swap_screen();
+    choose(0);
     iso_reset();
     }
     mounted_disc();
-    show("Updating whitelist and patches on port D...");
+    show("Checking for patches...");
     unsigned status=refresh();
     const char *sources[]={"Pico unavailable","Server","Pico cache","Built-in"};
     if(!status)memcpy(catalog,builtin_cat,sizeof catalog);
     snprintf(source_line,sizeof source_line,"%s / revision %u",sources[status],rd(catalog+8));
-    show("Identifying game...");line(3,source_line);
+    show("Identifying game...");
     strcpy(title,"Unknown game");
     snprintf(title,sizeof title,"%.16s",(char*)disc+64);
     int ce=0;
@@ -286,28 +293,34 @@ int main(void){
 #endif
 #endif
     if(!patch){
-        menu("Game not on this whitelist.");
+        notice("No matching patch",title,
 #ifdef M2W_DIAGNOSTIC
-        line(6,package_note[0]?package_note:"Package service not advertised.");
+            package_note[0]?package_note:"No package was found for this disc.",
+#else
+            "No package was found for this disc.",
 #endif
-        line(7,"A Try library detection   B Boot normally");
-        if(press()!=CONT_A)stock();
+            "Try library detection or boot normally.");
+        actions("Try library detection","Boot normally",NULL);
+        if(choose(0)!=0)stock();
     }
-    menu("Verifying library signatures...");
+    show("Verifying library signatures...");
     if(!scan_library(x,n,&detected))unsupported("No unique supported library match.");
     if(patch==2 && !cycle_release(disc,n,hash))unsupported("ChuChu release verification failed.");
     if(patch>2)unsupported("Unknown patch type.");
     if(!status)unsupported("Update-capable Pico required on D.");
     if(!patch){
-        menu(detected.probe?"Katana helper ID library detected.":"Katana direct ID library detected.");
-        line(6,"Experimental. Launch at your own risk.");
-        line(8,"A Try Katana patch    B Boot normally");
+        notice("Experimental patch",title,
+            detected.probe?"Katana helper ID library detected.":"Katana direct ID library detected.",
+            "Launch at your own risk.");
+        actions("Try Katana patch","Boot normally",NULL);
         patch=1;
     }else{
-        menu(patch==2?"Listed / ChuChu game + DreamKey":"Listed / Katana shared patch");
-        line(8,"A Launch patched     B Boot normally");
+        card();label(70,163,480,body,mint,"Patch found");
+        label(70,220,490,body,white,title);
+        label(70,266,490,body,dim,patch==2?"ChuChu game + DreamKey":"Katana shared patch");
+        actions("Launch with patch","Boot normally",NULL);
     }
-    if(press()!=CONT_A)stock();
+    if(choose(0)!=0)stock();
     show("Checking game and fetching patch...");
     Plan check;
     if(crc(x,n)!=hash || !scan_library(x,n,&check) || memcmp(&check,&detected,sizeof check))

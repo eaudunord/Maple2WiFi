@@ -225,6 +225,11 @@ static void ota_poll(struct netif *sta,int wifi){
             ota_trial_tick(sys_now());
             return;
         }
+#ifdef M2W_PAIR
+        if(!trial_loader_ready()){
+            ota.enabled=0;panel_message("LOADER FAILED","WAIT FOR ROLLBACK");return;
+        }
+#endif
         if(rom_explicit_buy(ota.header,sizeof ota.header)){
             ota.enabled=0;panel_message("TRIAL FAILED","WAIT FOR ROLLBACK");return;
         }

@@ -12,34 +12,36 @@ From the repository root, run the following commands.
 
 ```sh
 python3 -m pip install cryptography
-bash firmware/build.sh
+M2W_VERSION=0.9.0-beta.2 M2W_MIN_LOADER=5 bash firmware/build.sh
 ```
 
 The installer is `dist/Maple2WiFi.uf2`. The intermediate application in `build/` lacks the installer layout. Use the installer for USB or wireless updates. No Wi-Fi settings, pairing key, vendor firmware or VPN credentials are required to build it. The VPN client source and license are in [firmware/vendor/dc-picolink](firmware/vendor/dc-picolink).
 
 ## Build the Dreamcast loader
 
+The local UI build uses Pillow, fonttools and brotli in the build Python environment. The script reads Odibee Sans from firmware/setup_ui.h and rasterizes the included Rajdhani SemiBold at build time. Set M2W_UI_FONT to an appropriate local TrueType font path to override the default. Regenerate glyphs.h and the game bootstrap after a font change. Check font redistribution rights before distributing a new build.
+
+For the game disc and openMenu, build STAGE2.BIN below and follow the [dcload packaging steps](game/dcload/README.md#rebuild). Use release 5 for both steps. Set `-DM2W_STAGE_RELEASE=5` explicitly if reusing a CMake directory. The two launch modes share that stage. The CMake bootstrap target is the earlier KOS bootstrap.
+
 The [companion project](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md) includes a compiled loader and instructions for building Card Manager. To work on the loader itself, use a Dreamcast KallistiOS toolchain with the openMenu GD-ROM filesystem changes, SH-4 GCC and Python 3. Set `KOS_TOOLCHAIN` to your CMake toolchain file. Ensure the SH-4 tools are on PATH.
 
 ```sh
 cmake -S game/shared -B build/shared -DCMAKE_TOOLCHAIN_FILE="$KOS_TOOLCHAIN"
-cmake --build build/shared
+cmake --build build/shared --target STAGE2.BIN
 ```
 
 See [Loader updates](LOADER.md) for the two-stage boot process and signing instructions. Use the complete bootstrap for both launch paths.
 
-Copy `build/shared/M2W.BIN` to Card Manager's `tools/openMenu` directory and regenerate the GDEMU menu. The default build gets game packages from the adapter. The optional `M2W_DIAGNOSTIC_DIR` setting embeds local test residents and requires separate builds of the relevant games. It is unnecessary for the downloadable packages.
+Copy `build/dclan/menu/M2W.BIN` to Card Manager's `tools/openMenu` directory and regenerate the GDEMU menu. The default build gets game packages from the adapter. The optional `M2W_DIAGNOSTIC_DIR` setting embeds local test residents and requires separate builds of the relevant games. It is unnecessary for the downloadable packages.
 
 Keep the loader metadata in `game/shared/catalog`, adapter frames in `firmware/catalog` and `whitelist.json` together. Adding a package for an existing loader feature does not require regenerating these files.
 
 ### Experimental retail disc loader
 
-For a Dreamcast that can boot a self-booting CD-R, build the loader in a separate directory. This variant waits for a physical disc swap. Keep the default build for openMenu. The commands below require the KOS utilities `scramble` and `makeip`, plus `mkisofs` and `cdi4dc`.
+The dcload packaging step creates both menu and retail images. The retail variant waits for a physical disc swap. The commands below require the KOS utilities `scramble` and `makeip`, plus `mkisofs` and `cdi4dc`.
 
 ```sh
-cmake -S game/shared -B build/retail -DCMAKE_TOOLCHAIN_FILE="$KOS_TOOLCHAIN" -DM2W_BOOT_DISC=ON
-cmake --build build/retail
-cd build/retail
+cd build/dclan/retail
 mkdir -p cdroot
 scramble M2W.BIN cdroot/1ST_READ.BIN
 makeip -g M2W_RETAIL01 IP.BIN

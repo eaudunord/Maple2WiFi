@@ -1,6 +1,6 @@
 {
   "format": "m2w-source-v1",
-  "generation": 5,
+  "generation": 11,
   "id": "maple2wifi.official",
   "name": "Maple2WiFi",
   "patches": [
@@ -19,21 +19,21 @@
       ],
       "resident_hook_bytes": 2044,
       "resident_bytes": 11136,
-      "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/patches/packages/Outtrigger.m2w",
+      "url": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/patches/packages/Outtrigger.m2w",
       "report": "reports/ed24b5da3e121c9fc2ebc1d473e3e55d1505ab897c59145ff5204e18d8af576f.md",
-      "details": "details/68fa7446bb3ded248ee35afe7d60d6248e3a2cfaf5e0ea598ef9aaaf35607852.json",
-      "details_sha256": "68fa7446bb3ded248ee35afe7d60d6248e3a2cfaf5e0ea598ef9aaaf35607852",
+      "details": "details/e1308458a788c869c0280a0c72d83ed77d2df9742f91e01c1f62fa5addbf6315.json",
+      "details_sha256": "e1308458a788c869c0280a0c72d83ed77d2df9742f91e01c1f62fa5addbf6315",
       "release": 1,
       "rollback": false,
       "github": {
         "repo": "eaudunord/Maple2WiFi",
-        "tag": "v0.5.0-beta.5",
+        "tag": "v0.9.0-beta.2",
         "path": "patches/packages/Outtrigger.m2w"
       }
     }
   ],
-  "tag": "v0.5.0-beta.5",
-  "package_index": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/index.json",
-  "loader": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/loader/manifest.json",
-  "firmware": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/firmware/manifest.json"
+  "tag": "v0.9.0-beta.2",
+  "package_index": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/index.json",
+  "loader": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/loader/manifest.json",
+  "firmware": "https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/firmware/manifest.json"
 }

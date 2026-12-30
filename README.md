@@ -1,16 +1,18 @@
 # Maple2WiFi
 
-**[Download Beta 5 ZIP](https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.5.0-beta.5/releases/Maple2WiFi-Beta-5.zip)** | **[Build 5 beta guide](BETA.md)** | [Settings, migration and HTTP sources](SETTINGS-TEST.md)
+See [Add a source or publish your own](RELEASE-POLICY.md) for the URL setup workflow and readable dependency examples on development firmware.
+
+**[Download 0.9.0-beta.2 ZIP](https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/tags/v0.9.0-beta.2/releases/Maple2WiFi-0.9.0-beta.2.zip)** | **[Beta guide](BETA.md)** | [Settings, migration and HTTP sources](SETTINGS-TEST.md)
 
 If you previously stored settings on the adapter card, select **Advanced > Backup and restore > Import old SD settings** once. The Pico always starts from internal settings.
 
 Play supported Dreamcast games online through controller port D. Maple2WiFi runs on a Pico2Maple adapter and works with GDEMU and openMenu. Your game files stay unchanged. The menu applies a small patch each time you launch a game.
 
-**[Download Maple2WiFi.uf2](https://github.com/eaudunord/Maple2WiFi/raw/refs/tags/v0.5.0-beta.5/firmware/Maple2WiFi.uf2)** · **[Find your game](patches/packages/README.md)** · **[Get the matching Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md)**
+**[Download Maple2WiFi.uf2](https://github.com/eaudunord/Maple2WiFi/raw/refs/tags/v0.9.0-beta.2/firmware/Maple2WiFi.uf2)** · **[Find your game](patches/packages/README.md)** · **[Get the matching Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md)**
 
 The [game list](patches/packages/README.md) has 36 experimental packages for 33 games. Check the disc region, version and connection type before downloading. The [hardware notes](patches/packages/README.md#hardware-observations-and-open-issues) cover specific tests and known issues.
 
-**Already using Maple2WiFi?** [Update the firmware](OTA.md) before replacing game patches. Bomberman Online and Quake III Arena now use broadband. Their drivers and Unreal Tournament's driver require the current firmware. The Beta 5 kit includes the current M2W.BIN for openMenu and a standalone game CDI.
+**Already using Maple2WiFi?** [Update the firmware](OTA.md) before replacing game patches. Bomberman Online and Quake III Arena now use broadband. Their drivers and Unreal Tournament's driver require the current firmware. Both M2W.BIN and Maple2WiFi-Game.cdi bundle Loader 5. Users of public Beta 5 need the USB installer once to switch to coordinated updates.
 
 ## What you need
 
@@ -26,7 +28,7 @@ Using an original disc drive? The [experimental CD-R loader](BUILD.md#experiment
 Back up your adapter saves and GDEMU card first. Maple2WiFi takes over the adapter at startup. You can [enable the original Pico2Maple features separately](DUAL-BOOT.md).
 
 1. Disconnect the adapter from the Dreamcast and unplug any USB Ethernet adapter.
-2. Hold **BOOTSEL** on the Pico board while connecting it to your computer with the USB cable. Release BOOTSEL when a new drive appears. The yellow front button is for network setup.
+2. Hold **BOOTSEL** on the Pico board while connecting it to your computer with the USB cable. Release BOOTSEL when a new drive appears. The front button is for network setup.
 3. Copy [Maple2WiFi.uf2](firmware/Maple2WiFi.uf2) to that drive. Wait for the drive to disappear, then disconnect the cable.
 4. With the Dreamcast off, plug the adapter into **port D**. Turn the console on and stay at the menu.
 
@@ -52,9 +54,9 @@ For example, the US version of ChuChu Rocket uses `M2W/A6EB61E0.M2W`. Check that
 
 ## 4. Launch the game
 
-1. Use the [Maple2WiFi version of GD MENU Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md). Choose **openMenu**, enable **Maple2WiFi** and regenerate the menu on your **GDEMU card**. Repeat this only when the menu or loader changes.
+1. Use the [Maple2WiFi version of GD MENU Card Manager](https://github.com/eaudunord/openMenu-Virtual-Folder-Bundle/blob/main/MAPLE2WIFI.md). Copy the kit’s M2W.BIN into the Card Manager tools/openMenu folder after backing up the previous copy. Choose **openMenu**, enable **Maple2WiFi** and regenerate the menu on your **GDEMU card**. Repeat this only when the menu or loader changes.
 2. Highlight your game in openMenu. Press **X** in Folders view or **B** in other views. Choose **Launch with Maple2WiFi**.
-3. Check the game name and press **A** to run the patch. Press **B** to start normally.
+3. Check the game name and source. Press **A** or **Start** to confirm. **Down** selects Boot normally, then **Right** selects More info. **Up** returns to Launch with patch.
 4. Choose the connection listed for the game. Select **Broadband** for Bomberman Online, Culdcept II gameplay, Outtrigger, Phantasy Star Online Ver. 2, Quake III Arena and Unreal Tournament. Start with automatic IP and DNS. The other packages use modem emulation.
 
 The adapter screen shows the game, route and transfer rates during play. Normal patches no longer flash a colored border to indicate success.

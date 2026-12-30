@@ -1,6 +1,6 @@
 # Maple2WiFi game boot and standalone dcload
 
-Choose the image for your task. Install the matching Pico firmware first. Keep an existing signed Loader 2 and your patch library.
+Choose the image for your task. Install the matching Pico firmware first. Both game images include Loader 5. The adapter only transfers a newer loader.
 
 | Task | File | Startup |
 |---|---|---|
@@ -8,47 +8,41 @@ Choose the image for your task. Install the matching Pico firmware first. Keep a
 | Launch original discs | Maple2WiFi-Game.cdi | Same loader selection, then disc swap |
 | Upload homebrew over LAN | dcload-ip.cdi | Shows the Dreamcast IP and waits for dc-tool-ip |
 
-The game image reads the signed descriptor and requests up to 1,012 compressed bytes per LD02 page. The current 123,529-byte Loader 2 takes 123 data pages plus one descriptor. Missing data or failed verification selects bundled Loader 1. This fixed read does not change any saved preferences. Package reads use the existing 192-byte format. The selected game driver sets its own framing when it opens its network session. No new patch metadata is required.
+The game image reads the signed descriptor and requests up to 1,012 compressed bytes per LD02 page. The bootstrap uses the bundled Loader 5 unless the adapter offers a newer release that passes verification. This fixed read does not change any saved preferences. Package reads use the existing 192-byte format. The selected game driver sets its own framing when it opens its network session. No new patch metadata is required.
 
 ## Launch a patched game
 
-Install this kit's UF2 and update the boot disc or openMenu binary for loader and route diagnostics. Keep the signed Loader 2 if already installed. Connect the controller to A and the adapter to D.
+Install this kit's UF2 and update the boot disc or openMenu binary for loader and route diagnostics. Older boot media can use the signed Loader 5 in M2W/LOADER.BIN. Connect the controller to A and the adapter to D.
 
 1. Keep your working patch source, or use the kit's offline files. With power off, copy the matching .M2W file from M2W to the Pico's FAT32 card under M2W. Back up any same-name file first. PATCHES.json lists the packages. An enabled online source can take precedence. For a local-only test, disable those sources temporarily.
 2. For **Quake III Arena US v0.800**, use M2W/E2972C01.M2W. For **Outtrigger US v1.003**, use M2W/304D6A18.M2W. Start in Normal networking for a baseline.
 3. **Disc console** — Burn Maple2WiFi-Game.cdi as an image on a CD-R. Boot it, wait for the swap prompt and drive stop, then insert the original game disc.
 4. **GDEMU** — Back up Card Manager's tools/openMenu/M2W.BIN and replace it with the kit's root M2W.BIN. Enable Maple2WiFi and regenerate openMenu on the GDEMU card. Highlight the game, press X in Folders view or B in other views, choose Launch with Maple2WiFi and release the buttons.
-5. Leave buttons released during bootstrap. Expect Loader 1 or an installed newer loader. Verify the game and patch prompt, press A to apply, then choose Broadband with automatic IP and DNS for either game above. Record the loader version, patch label and first network result. If the prompt is missing, check the disc revision and patch source.
+5. Leave buttons released during bootstrap. Expect Loader 5 or an installed newer loader. Verify the game and patch prompt, press A to apply, then choose Broadband with automatic IP and DNS for either game above. Record the loader version, patch label and first network result. If the prompt is missing, check the disc revision and patch source.
 
-For a second pass, follow the loader update instructions below and repeat with Loader 2. The signed loader is separate from the game packages.
+Launch with patch starts selected. Down selects Boot normally, Right moves to More info and Left moves back. Up returns to Launch with patch from either lower option. Confirm with A or Start. More info shows the package name, boot CRC32, patch type and source. Back returns to More info on the launch screen.
+
+The Pico returns a zero-padded source name in bytes 16 through 47 of the ready response for operation 256. Byte 51 reports 1 for BBA, 2 for modem or 0 for unspecified. This does not change the package or its signature. Older firmware may show Unknown for the source.
 
 ## Debug log
 
-Look for a line like `GAME_STATUS session=1 route=DIRECT loader=2 loader_source=pico`. A successful recovery launch reports loader=1 loader_source=bundled. The bootstrap reports the selected image just before handoff. A missing report leaves the version unknown. Confirm the title screen when testing actual execution.
+Look for a line like `GAME_STATUS session=1 route=DIRECT loader=5 loader_source=bundled`. An update supplied by the adapter reports loader_source=pico. The bootstrap reports the selected image just before handoff. A missing report leaves the version unknown. Confirm the title screen when testing actual execution.
 
 The route follows the active game connection. DIRECT and VPN can change as you switch lobbies. DCNET indicates a live DCNet tunnel. IDLE means there is no active route and RAW denotes a separate raw dial tunnel. DC_READY and DC_START belong to DCNow. PATCH_BUILD source identifies the patch provider independently.
 
-## Optional standalone bulk transfer test
+## Standalone upload status and timing
 
-The bootstrap contains no loopback payload. Build bulk-test.bin with build-probe.py from source, then follow the developer instructions below using bulk-test.bin instead of probe.bin.
+The ready screen shows the Dreamcast IP and **Maple grant** returned by the adapter for the current session. Set the dcload limit in Advanced to 128 through 1012 bytes in multiples of four and save before booting. Apps negotiate separately. On return from homebrew the standalone loader requests the address again and redraws the ready screen.
 
-The screen lists requested and granted bytes, verified echoes out of 60, retries and measured payload bytes per second per direction. DEF requests the saved default. Each row uses the same application polling loop. The Pico echoes the data locally and timestamps the start and end samples. The rate includes the ending timestamp poll and any retries. This measures Maple round trips, not Wi-Fi or full binary upload speed. Photograph the results and reset to exit.
+Stock dc-tool-ip sends 1440-byte blocks in a burst. Its DBIN reply can request one missing block at a time. While the bitmap has gaps, the disc keeps showing progress and reports missing-block recovery. Only a first copy contributes to the percentage. The final short block counts at its actual size.
 
-Configure **Advanced → Maple bulk transfers** and save before launching. The two number fields take multiples of 4 from 128 through 1012 bytes. The default must fit the maximum. The grant applies separately to each direction. Existing games retain their old frame sizes.
+During active uploads the standalone adapter waits for Maple DMA completion and spaces data exchanges by 32 scan-line transitions with a bounded wait. It returns to field pacing after 64 empty polls. Lease checks and controller cancellation remain enabled. This affects only the standalone disc. The host rate includes packet overhead and recovery round trips. It cannot identify the grant.
 
-| Default | Maximum | App requests | Expected grants for DEF, 128, 256, 512, 768, 1012 |
-| ---: | ---: | --- | --- |
-| 512 | 1012 | On | 512, 128, 256, 512, 768, 1012 |
-| 256 | 768 | On | 256, 128, 256, 512, 768, 768 |
-| 512 | 1012 | Off | 512, 512, 512, 512, 512, 512 |
-
-Look for PASS and 360 verified echoes. A clamped request is expected when the maximum is lower or requests are disabled. Watch the retry column as well as the rate. If large frames fail, restore the 512-byte default and cap maximum at 512 for comparison.
-
-For a LAN comparison, run the PC probe below with the default at 512, app requests enabled and maximums of 512, 768 and 1012. The Dreamcast displays the actual grant. Compare several uploads of the same file. The four-block probe is a short functional check.
+For a comparison, upload the same large file at 512 and 1012 and record the grant, whether recovery appeared and the dc-tool rate. Reset or return to dcload before the next test. The optional bulk-test.bin checks the application protocol separately. See [BULK.md](BULK.md).
 
 ## Optional developer upload test
 
-1. Back up your SD card and settings. Keep a recovery UF2 handy. Install the kit's Maple2WiFi.uf2 on the Pico 2 W using the existing paired OTA or USB installer. USB installation resets boot selection. Select Normal networking and leave DCNet off.
+1. Back up your SD card and settings. Keep a recovery UF2 handy. Install the kit's Maple2WiFi.uf2 on the Pico 2 W using a signed update or the USB installer. USB installation resets boot selection. Select Normal networking and leave DCNet off.
 2. Connect controller A and adapter D. Boot dcload-ip.cdi from its own GDEMU slot or CD-R. No button is required. This image contains no bundled game loader.
 3. Wait for the Dreamcast IP on screen. The Pico shows DCLOAD READY. There is no setup step, ten-minute limit or run confirmation. The first valid dc-tool-ip 2.x client on the local subnet selects the upload workstation. Use a trusted private LAN because another local machine can send code while the disc waits. Keep UDP 53535 off router forwarding rules.
 4. Replace DC_IP with the displayed Dreamcast address and run the command in the extracted kit directory.
@@ -65,7 +59,7 @@ If the tool keeps retrying for 30 seconds, stop it with Ctrl+C. Verify the TV ad
 
 ## Ordinary boot
 
-Hold B at startup for bundled Loader 1. To test offline updates, copy M2W/LOADER.BIN to the same path on the adapter SD card. Install via **Advanced → Dreamcast loader → Install from SD**. This can evict cached patches. After restart, boot the same image without B and look for Loader 2. Wait for the retail disc prompt and drive stop before swapping. Both sample releases have the same game support.
+Hold B at startup for bundled Loader 5. An older stored loader is ignored. To try a newer signed release, use Advanced and install from SD or check for game loader updates. Wait for the retail disc prompt and drive stop before swapping.
 
 ## Scope and implementation
 
@@ -86,7 +80,7 @@ python game/dcload/prepare.py build/dclan --upstream /path/to/dcload-ip
 make -C build/dclan/target-src/dcload -j4
 make -C build/dclan/target-src/1st_read loader.bin
 python game/dcload/build-probe.py build/dclan
-python game/dcload/prepare.py build/dclan --stage build/shared/STAGE2.BIN --release 1
+python game/dcload/prepare.py build/dclan --stage build/shared/STAGE2.BIN --release 5
 python game/dcload/prepare.py build/dcpass --upstream /path/to/dcload-ip --passthrough
 make -C build/dcpass/target-src/dcload -j4
 make -C build/dcpass/target-src/1st_read loader.bin

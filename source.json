@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "maple2wifi",
+  "name": "Maple2WiFi official",
+  "description": "Official game patches, game loader and Pico firmware",
+  "provides": [
+    "patches",
+    "loader",
+    "firmware"
+  ],
+  "channel": 0,
+  "key": "04ca0dfc6e01d7bb18b97cbe567e9a31f7612b24eca3be276e93763256f05ef251f9714dde44aac57d8703d6c78a5131eb90382e51e0845e0b1142041ee793a35f",
+  "updates": "official"
+}

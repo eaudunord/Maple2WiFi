@@ -37,6 +37,9 @@ class Source(unittest.TestCase):
                     c.close()
 
             try:
+                metadata = json.loads(get('source.json'))
+                self.assertEqual(metadata['provides'],['patches'])
+                self.assertEqual(len(metadata['key']),130)
                 rows = json.loads(get('index.json'))
                 self.assertEqual(n, len(rows))
                 for row in rows:

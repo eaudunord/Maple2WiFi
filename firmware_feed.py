@@ -39,6 +39,9 @@ def package_url(release):
             "Unsupported firmware target")
     positive(release, "generation")
     positive(release, "release")
+    if "minimum_loader" in release or "recommended_loader" in release:
+        require(positive(release,"minimum_loader") <= positive(release,"recommended_loader") <= 0xffffffff,
+                "Invalid game loader requirement")
     text(release, "version", 64)
     text(release, "notes", 2048)
     require(type(release.get("rollback")) is bool, "Missing rollback policy")
@@ -69,8 +72,17 @@ def message(release):
 def sign(config, data, key):
     check_image(data)
     fields = {"generation", "release", "version", "notes", "repo", "commit",
-              "tag", "rollback", "rollback_reason"}
+              "tag", "rollback", "rollback_reason", "minimum_loader", "recommended_loader"}
     require(isinstance(config, dict) and config.keys() <= fields, "Unexpected author field")
+    app = bytes(ota_service.dual_application(data)[0])
+    if b"M2WPAIR1" in app or "minimum_loader" in config:
+        require(app.count(b"M2WPAIR1")==1, "Missing firmware loader contract")
+        offset = app.index(b"M2WPAIR1")
+        require(offset>=4096 and offset%4==0 and offset+16<=len(app), "Misplaced firmware loader contract")
+        number, minimum = struct.unpack_from("<II",app,offset+8)
+        require(number==config["release"] and minimum==config.get("minimum_loader",0),
+                "Compiled release or loader requirement differs from manifest")
+        require(not minimum or len(app)<=644*1024, "Firmware overlaps reserved loader storage")
     release = dict(config, format=FORMAT, board=TARGET, layout=LAYOUT,
                    bytes=len(data), sha256=sha(data))
     release["url"] = package_url(release)

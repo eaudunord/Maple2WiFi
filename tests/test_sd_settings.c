@@ -145,8 +145,12 @@ static void pages(sd_settings saved){
     assert(!web->next.gamespy_off);
     strcpy(form.gamespy,"2");strcpy(form.bba,"1");assert(!web_submit(&form,dst,cap));
     strcpy(form.gamespy,"0");
+    strcpy(form.debughost,"193.0.2.5");
+    assert(!web_submit(&form,dst,cap) && strstr(dst,"local subnet"));
+    strcpy(form.debughost,"192.0.2.5");
     assert(web_submit(&form,dst,cap)==WEB_SAVE && web->dual && web->next.debug &&
         web->next.ip[3]==99 && web->next.dns[3]==10 && !strcmp(web->next.secret.pass,saved.secret.pass));
+    assert(strstr(dst,"Debug server 192.0.2.5"));
     assert(web->next.bba_force && !web->next.presence.enabled);
     strcpy(form.dcnow,"1");strcpy(form.dcclear,"0");
     strcpy(form.dcname,"Example");strcpy(form.dcemail," Test@Example.COM ");

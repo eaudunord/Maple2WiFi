@@ -12,15 +12,7 @@ static volatile struct {char tag[8];uint32_t retail;} launch={"M2WMODE1",0};
 #include "stub.h"
 #define IP_SIZE 32768u
 
-static void line(unsigned row,const char *s){
-    bfont_draw_str(vram_s+640*(48+row*32)+32,640,1,s);
-}
-static void show(const char *s){
-    vid_clear(8,16,32);
-    line(0,launch.retail?"Maple2WiFi / Retail / Loader " STAGE_STRING(M2W_STAGE_RELEASE):
-                         "Maple2WiFi / openMenu / Loader " STAGE_STRING(M2W_STAGE_RELEASE));
-    line(2,s);
-}
+#include "loader_ui.h"
 static void stop(const char *s){
     show(s);line(4,"Reset to exit.");
     for(;;)thd_sleep(250);
@@ -39,7 +31,20 @@ static unsigned press_allowed(unsigned mask){
         else released=0;
     }
 }
-static unsigned press(void){return press_allowed(CONT_A|CONT_B|CONT_Y);}
+static unsigned choose(unsigned selected){
+    if(selected)draw_choices(selected);
+    for(;;){
+        unsigned key=press_allowed(CONT_A|CONT_START|CONT_DPAD_UP|CONT_DPAD_DOWN|
+                                   CONT_DPAD_LEFT|CONT_DPAD_RIGHT);
+        if(key==CONT_A || key==CONT_START)return selected;
+        unsigned next=selected;
+        if(key==CONT_DPAD_UP)next=0;
+        if(key==CONT_DPAD_DOWN && !selected)next=choices[1]?1:choices[2]?2:0;
+        if(key==CONT_DPAD_RIGHT && selected==1 && choices[2])next=2;
+        if(key==CONT_DPAD_LEFT && selected==2 && choices[1])next=1;
+        if(selected!=next)draw_choices(selected=next);
+    }
+}
 static int save_report(const char *report,const char *filename){
     maple_device_t *d=maple_enum_dev(0,1);
     if(!d || !(d->info.functions&MAPLE_FUNC_MEMCARD))return -1;

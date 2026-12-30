@@ -1,5 +1,6 @@
 // Isolated lwIP loopback. DNS completion is supplied by the fixture.
 #include <assert.h>
+#include <stdio.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include "lwip/init.h"
@@ -37,6 +38,31 @@ static err_t accept_peer(void *arg,struct tcp_pcb *p,err_t e){
 }
 static void poll_for(unsigned n){
     while(n--){ms+=10;sys_check_timeouts();netif_poll_all();direct_poll(desired,ms*1000);}
+}
+// Model the altcp TLS receive boundary. No application credit is returned
+// until a complete 16 KiB TLS 1.2 GCM record (including framing) arrives.
+static unsigned held;
+static err_t hold_record(void *ctx,struct tcp_pcb *p,struct pbuf *b,err_t e){
+    assert(b && e==ERR_OK);
+    held+=b->tot_len;
+    pbuf_free(b);
+    return ERR_OK;
+}
+static void test_record(void){
+    static const uint8_t record[16384+5+8+16];
+    tcp_recv(tunnel.pcb,hold_record);
+    for(unsigned i=0;i<sizeof record;i+=1024){
+        unsigned n=sizeof record-i;
+        if(n>1024)n=1024;
+        assert(tcp_write(remote,record+i,n,TCP_WRITE_FLAG_COPY)==ERR_OK);
+        tcp_output(remote);poll_for(30);
+    }
+    poll_for(200);
+    fprintf(stderr,"Held %u of %zu TLS record bytes before returning credit\n",held,sizeof record);
+    assert(held==sizeof record);
+    tcp_recved(tunnel.pcb,held);
+    tcp_recv(tunnel.pcb,tunnel_receive);
+    poll_for(30);
 }
 static void datagram(const ip_addr_t *src,const uint8_t *buf,unsigned size){
     struct pbuf *b=pbuf_alloc(PBUF_RAW,size,PBUF_RAM);
@@ -117,6 +143,7 @@ int main(void){
     tcp_output(remote);poll_for(40);
     assert(uncredited==sizeof data);take(&down,buf,sizeof data);
     assert(!memcmp(buf,data,sizeof data));poll_for(10);assert(!uncredited);
+    test_record();
     desired=0;poll_for(40);assert(!remote && !tunnel.state && !online);
     dcnet_enabled=true;expect_dcnet=1;
     assert(dcnet_port_for("4c690ff4fddb4591","DT555")==7656);

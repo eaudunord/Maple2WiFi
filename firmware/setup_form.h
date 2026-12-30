@@ -43,7 +43,7 @@ static int web_decode(char *out,size_t cap,const char *s){
     *out=0;return 1;
 }
 typedef struct {
-    char prefs[2960];
+    char prefs[3000],consent[9];
     char bulk[5],bulkmax[5],bulkapp[2];
     char autold[2],github[2],priority[2],autoarm[2];
     char pin[5],ssid[33],password[65],action[12],ip[16],slot[2];
@@ -64,7 +64,7 @@ static int web_form(char *s,web_fields *f){
             FIELD(pin),FIELD(ssid),FIELD(password),FIELD(action),FIELD(ip),FIELD(slot),
             FIELD(token),FIELD(lan),FIELD(dns),FIELD(afo),FIELD(debug),FIELD(debughost),
             FIELD(patch),FIELD(patchhost),FIELD(ota),FIELD(dual),FIELD(pair),FIELD(bba),FIELD(gamespy),FIELD(dcnow),FIELD(dcname),FIELD(dcemail),FIELD(dcclear),FIELD(github),FIELD(priority),FIELD(autoarm),FIELD(autold),
-            FIELD(bulk),FIELD(bulkmax),FIELD(bulkapp),FIELD(prefs)};
+            FIELD(bulk),FIELD(bulkmax),FIELD(bulkapp),FIELD(prefs),FIELD(consent)};
         _Static_assert(sizeof fields/sizeof *fields<=32,"form field mask");
 #undef FIELD
         unsigned i=0,count=sizeof fields/sizeof *fields;
@@ -74,7 +74,7 @@ static int web_form(char *s,web_fields *f){
     }
     return f->action[0]!=0;
 }
-// 0 incomplete, 1 page, 2 form, 4 firmware, 5 main script, 6 settings script, -1 malformed. Single request per connection.
+// 0 incomplete, 1 page, 2 form, 4 firmware, 5 main script, 6 settings script, 7 source wizard, -1 malformed. Single request per connection.
 #include <strings.h>
 static int web_request(char *buf,unsigned n,const char *host,char **body){
     // An updater POST can contain zeros in its body, never in its headers.
@@ -82,7 +82,8 @@ static int web_request(char *buf,unsigned n,const char *host,char **body){
     char *end=strstr(buf,"\r\n\r\n");
     if(!end)return memchr(buf,0,n)?-1:0;
     int extra=!strncmp(buf,"GET /ui2.js HTTP/1.",19);
-    int script=extra||!strncmp(buf,"GET /app.js HTTP/1.",19);
+    int trust=!strncmp(buf,"GET /ui3.js HTTP/1.",19);
+    int script=trust||extra||!strncmp(buf,"GET /app.js HTTP/1.",19);
     int stock=0;
 #ifdef M2W_DUAL_BOOT
     stock=!strncmp(buf,"POST /stock HTTP/1.",19);
@@ -124,6 +125,6 @@ static int web_request(char *buf,unsigned n,const char *host,char **body){
     *body=end+4;
     int have=n-(*body-buf);
     if(!stock && memchr(*body,0,have))return -1;
-    if(!post)return !have && len<=0?(script?(extra?6:5):1):-1;
+    if(!post)return !have && len<=0?(script?(trust?7:extra?6:5):1):-1;
     return have<len?0:have==len?(stock?4:2):-1;
 }

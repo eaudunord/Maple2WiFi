@@ -20,7 +20,8 @@ def stage(root, output, config, loader, device, firmware):
     installer = (root/'firmware/Maple2WiFi.uf2').read_bytes()
     signed = firmware_feed.sign(config, installer, firmware)
     release = json.loads(signed)["firmware"]
-    channel, app = device_feed.channel(release, installer, device)
+    descriptor = (loader/'loader.idx').read_bytes()
+    channel, app = device_feed.channel(release, installer, device, descriptor)
     pub = device.public_key().public_bytes(serialization.Encoding.X962,
                                             serialization.PublicFormat.UncompressedPoint)
     m.require(",".join(map(str, pub)) in (root/'firmware/feed_key.h').read_text(), "Wrong device signer")
@@ -48,6 +49,9 @@ def stage(root, output, config, loader, device, firmware):
     (output/'firmware/manifest.json').write_bytes(signed)
     (output/'firmware'/(m.sha(app)+'.bin')).write_bytes(app)
     patch_http.export(root/'patches/packages',output,device)
+    (output/'source.json').write_bytes(patch_http.source_info(
+        device, "Maple2WiFi official", "Official game patches, game loader and Pico firmware",
+        ["patches","loader","firmware"], identity="maple2wifi", official=True))
     rows = m.read_json(output/'index.json')
     details = {r['sha256']:r for r in manifest['patches']}
     for row in rows:
@@ -56,14 +60,22 @@ def stage(root, output, config, loader, device, firmware):
         for field in ['resident_hook','resident_hook_bytes','resident_bytes']:
             row[field] = details.get(row['sha256'],{}).get(field)
     (output/'index.json').write_bytes(m.encode(rows))
-    descriptor = (loader/'loader.idx').read_bytes()
     blob = descriptor[32:64].hex()+'.lz4'
-    verify_loader(descriptor+(loader/blob).read_bytes())
+    packed = (loader/blob).read_bytes()
+    verify_loader(descriptor+packed)
+    m.require(len(packed)==int.from_bytes(descriptor[20:24],"little") and 0<len(packed)<=44*3840,
+              "Wrong packed loader length")
+    import lz4.block
+    size = int.from_bytes(descriptor[24:28],"little")
+    m.require(1024<=size<=1048576, "Invalid loader size")
+    image = lz4.block.decompress(packed, uncompressed_size=size)
+    m.require(len(image)==size and m.sha(image)==descriptor[64:96].hex(), "Invalid loader image")
     (output/'loader').mkdir()
     for name in ('loader.idx',blob):
         shutil.copyfile(loader/name,output/'loader'/name)
     info = m.read_json(loader/'manifest.json')
-    m.require(info['compressed_sha256']==descriptor[32:64].hex() and
+    m.require(info['release']==int.from_bytes(descriptor[12:16],'little') and
+              info['compressed_sha256']==descriptor[32:64].hex() and
               info['sha256']==descriptor[64:96].hex(), 'Loader metadata mismatch')
     info.update(tag=tag, url=url+'loader/'+blob, min_firmware=int.from_bytes(descriptor[96:100],'little'))
     (output/'loader/manifest.json').write_bytes(m.encode(info))

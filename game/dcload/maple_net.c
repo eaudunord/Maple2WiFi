@@ -20,14 +20,14 @@ static void wr(uint8_t *p,uint32_t v){memcpy(p,&v,4);}
 #ifdef M2W_PASSTHROUGH
 static transfer upload;
 static m2w_link link;
-static unsigned received;
+static unsigned received,empty_polls,unique_bytes,next_percent,recovering;
 static uint8_t stream[1516+M2W_TRANSFER_MAX];
 #else
 static unsigned *const bundle=(unsigned*)0xac018000;
 #endif
 
 static void tick(void){
-    // One Maple exchange per display field. Bound the wait if video is stopped.
+    // Field pacing for startup, idle polling and game bootstrap.
     volatile unsigned *status=(volatile unsigned*)0xa05f810c;
     unsigned last=*status&1023;
     for(unsigned i=0;i<300000;i++){
@@ -91,7 +91,6 @@ static void __attribute__((noreturn)) normal(int bypass){
     loader_manifest h;
     if(!bypass && page(LOAD,0,(uint8_t*)&h,sizeof h) && loader_shape(&h) && h.release>release){
         uint8_t *packed=(uint8_t*)0x8c300000,*image=(uint8_t*)0x8c400000;
-        disp_status("Loading signed update from Pico. B to skip.");
         for(unsigned pos=0;pos<h.packed;pos+=LD_BULK){
             unsigned n=h.packed-pos;
             if(buttons()&B || !loader_data(1+pos/LD_BULK,packed+pos,n<LD_BULK?n:LD_BULK))
@@ -104,18 +103,35 @@ static void __attribute__((noreturn)) normal(int bypass){
         }
     }
 bundled:
-    disp_status("Starting bundled loader...");
     if(size<=LD_IMAGE_LIMIT && retail<=1 && loader_mode(fallback,size,mode,retail)){
         handoff(release,0);
         launch(fallback,size);
     }
+    setup_video(FB_RGB0555,0x0464);
     disp_status("Invalid recovery image. Reset.");
     for(;;)tick();
 }
 
+#include "splash.h"
 static int init(void){
-    setup_video(FB_RGB0555,BBA_BG_COLOR);
-    draw_string(30,54,"Maple2WiFi",STR_COLOR);
+    setup_video(FB_RGB0555,0x0464);
+    const uint8_t *p=splash;
+    static const uint16_t colors[3][4]={
+        {0x0464,0x29ce,0x4e78,0x77df},
+        {0x0464,0x158b,0x2622,0x3b99},
+        {0x0464,0x214b,0x3e13,0x5b3b}
+    };
+    while(p[0]|p[1]|p[2]){
+        volatile uint16_t *dst=(volatile uint16_t*)0xa5000000+
+            (p[0]|p[1]<<8|p[2]<<16);
+        unsigned w=p[3],h=p[4],ink=p[5],left=0,run=0;
+        p+=6;
+        for(unsigned y=0;y<h;y++,dst+=640)for(unsigned x=0;x<w;x++){
+            if(!left){run=*p++;left=(run&63)+1;}
+            left--;
+            if(run>>6)dst[x]=colors[ink][run>>6];
+        }
+    }
     // Sample held B across the first few fields, without a mode-selection delay.
     for(unsigned i=0;i<4;i++){tick();if(buttons()&B)normal(1);}
     normal(0);
@@ -140,12 +156,24 @@ static void __attribute__((noreturn)) stopped(void){
 }
 static const volatile uint32_t *bus(void *ctx,uint32_t *data,unsigned words){
     (void)ctx;
-    tick();
+    // dc-tool sends a burst, then recovers missing 1440-byte blocks one
+    // at a time. A full field per poll adds several fields per recovery.
+    // Wait for DMA in maple_docmd and leave a short gap between commands.
+    if(upload.bytes && !upload.complete && empty_polls<64 && (data[1]>>24)==2){
+        volatile unsigned *sync=(volatile unsigned*)0xa05f810c;
+        unsigned last=*sync&1023;
+        for(unsigned guard=0,lines=0;guard<30000 && lines<32;guard++){
+            unsigned line=*sync&1023;
+            if(line!=last){last=line;lines++;}
+        }
+    }else tick();
     return maple_docmd(3,0,0x80,words,data);
 }
 static int exchange(const uint8_t *data,unsigned n){
     int got=m2w_exchange(&link,data,n,stream+received,sizeof stream-received);
     if(got<0)return 0;
+    if(got)empty_polls=0;
+    else if(!n && empty_polls<64)empty_polls++;
     received+=got;
     return 1;
 }
@@ -159,7 +187,27 @@ static void __attribute__((noreturn)) abort_boot(void){
     stopped();
 }
 int m2w_accept(const uint8_t *cmd,unsigned n,unsigned port){
-    return accept_command(&upload,cmd,n,port);
+    if(!accept_command(&upload,cmd,n,port))return 0;
+    if(!memcmp(cmd,"LBIN",4)){
+        clear_lines(214,24,global_bg_color);
+        unique_bytes=recovering=empty_polls=0;
+        next_percent=1;
+    }
+    return 1;
+}
+static void show_progress(void){
+    unsigned percent=unique_bytes*100u/upload.bytes;
+    char label[]="Receiving data   0%";
+    if(percent>=100){disp_status("Verifying upload...");return;}
+    if(percent>=10)label[16]='0'+percent/10;
+    label[17]='0'+percent%10;
+    disp_status(label);
+    next_percent=percent+2;
+}
+// Called only on the first arrival of each block, after the data copy.
+void m2w_progress(unsigned n){
+    unique_bytes+=n;
+    if(unique_bytes==upload.bytes || unique_bytes*100u>=next_percent*upload.bytes)show_progress();
 }
 static int transmit(unsigned char *p,int n){
     if(n<54 || n>1514 || p!=raw_pkt_buf+2)abort_boot();
@@ -170,7 +218,15 @@ static int transmit(unsigned char *p,int n){
         if(!exchange(raw_pkt_buf+at,chunk))abort_boot();
         at+=chunk;
     }
-    if(!memcmp(p+42,"DBIN",4))upload.complete=!be32(p+50);
+    if(!memcmp(p+42,"DBIN",4)){
+        upload.complete=!be32(p+50);
+        if(upload.complete && recovering)clear_lines(214,24,global_bg_color);
+        if(!upload.complete && !recovering){
+            recovering=1;
+            show_progress();
+            draw_string(30,214,"Recovering missing blocks",STR_COLOR);
+        }
+    }
     return 0;
 }
 void m2w_finish_upload(void){
@@ -178,7 +234,7 @@ void m2w_finish_upload(void){
 }
 static void poll(int main_loop){
     (void)main_loop;
-    char label[]="Maple payload:     bytes";
+    char label[]="Maple grant:       bytes";
     unsigned size=link.bytes;
     for(int i=17;i>=14 && size;i--,size/=10)label[i]='0'+size%10;
     draw_string(30,190,label,STR_COLOR);
@@ -199,6 +255,8 @@ static void poll(int main_loop){
 }
 static void noop(void){}
 static int init(void){
+    upload.local=upload.peer=upload.bytes=upload.port=upload.complete=0;
+    received=empty_polls=unique_bytes=next_percent=recovering=0;
     setup_video(FB_RGB0555,BBA_BG_COLOR);
     draw_string(30,54,"Maple2WiFi / dcload-ip",STR_COLOR);
     disp_status("Waiting for Pico LAN address. B: cancel");

@@ -113,19 +113,31 @@ DRESULT disk_ioctl(BYTE drive,BYTE cmd,void *data){
 #endif
     return RES_OK;
 }
+// Optional local policy prefix. Only the original .m2w bytes reach Maple.
+static uint8_t sd_rules[208];
+static int sd_rules_present;
 static int sd_package(const uint8_t id[32],uint8_t *buf){
     static FATFS fs;
     static FIL file;
     char name[32];
     snprintf(name,sizeof name,"0:/M2W/%02X%02X%02X%02X.M2W",id[0],id[1],id[2],id[3]);
     int valid=0;
+    sd_rules_present=0;
     card_start=sys_now();
     card_ready=0;
     if(f_mount(&fs,"0:",1)==FR_OK && f_open(&file,name,FA_READ)==FR_OK){
         UINT len=0;
-        if(f_size(&file)>128 && f_size(&file)<=BUNDLE_SIZE){
+        unsigned n=f_size(&file);
+        if(n>128 && n<=BUNDLE_SIZE+sizeof sd_rules &&
+           f_read(&file,sd_rules,8,&len)==FR_OK && len==8){
+            sd_rules_present=!memcmp(sd_rules,"M2WREQ01",8);
+            if(sd_rules_present){
+                if(n<=sizeof sd_rules+128 ||
+                   f_read(&file,sd_rules+8,sizeof sd_rules-8,&len)!=FR_OK || len!=sizeof sd_rules-8)n=0;
+                else n-=sizeof sd_rules;
+            }else if(f_lseek(&file,0)!=FR_OK)n=0;
             memset(buf,0,BUNDLE_SIZE);
-            valid=f_read(&file,buf,f_size(&file),&len)==FR_OK && len==f_size(&file) &&
+            valid=n>128 && n<=BUNDLE_SIZE && f_read(&file,buf,n,&len)==FR_OK && len==n &&
                   little(buf+8)==len && !memcmp(buf+16,id,32);
         }
         f_close(&file);

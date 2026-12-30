@@ -90,6 +90,11 @@ static int rom_reboot(int type,int delay,uintptr_t addr,int flags);
 #define patch_host dbg.host
 static int ota_allowed;
 #endif
+#ifdef M2W_FEEDS
+#define M2W_PAIR
+static int valid_loader;
+static int trial_loader_ready(void){return valid_loader;}
+#endif
 #include "ota.h"
 static int rom_reboot(int type,int delay,uintptr_t addr,int flags){
     assert(addr==XIP_BASE+ota.dest && type==4);
@@ -118,6 +123,10 @@ static int rom_reboot(int type,int delay,uintptr_t addr,int flags){
     now=ota.trial_start+45000;
     ota_poll(&sta,0);
     assert(!bought && !fake_watchdog.load);
+#ifdef M2W_PAIR
+    ota_poll(&sta,1);assert(!bought && !ota.enabled && ota.trial);
+    ota.enabled=valid_loader=1;
+#endif
     ota_poll(&sta,1);assert(bought==1 && !ota.trial);
     puts("BOOT");exit(0);
 }

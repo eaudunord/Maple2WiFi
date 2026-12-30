@@ -1,0 +1,19 @@
+{
+  "channel": 7,
+  "protocol": 1,
+  "accept": [
+    {
+      "firmware": {
+        "publisher": "b230d9dcc7a684ac9dda436b09dc6a14",
+        "min": "0.9.0-beta.1"
+      }
+    },
+    {
+      "firmware": {
+        "publisher": "11112222333344445555666677778888",
+        "min": "1.0.0",
+        "before": "2.0.0"
+      }
+    }
+  ]
+}

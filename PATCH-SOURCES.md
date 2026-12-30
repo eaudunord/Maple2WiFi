@@ -1,5 +1,7 @@
 # Community patch sources
 
+To publish finished .m2w packages, follow [Add a source or publish your own](RELEASE-POLICY.md). Keep the audit records described here with the release.
+
 For direct Pico downloads, see the [signed channel](FEED-TEST.md) and [HTTP export](SERVER.md). The official [index.json](index.json) includes every hosted package. The separate [audit manifest](manifest.json) lists packages with complete metadata in the format below. Unknown hook sizes in the full catalog remain null.
 
 One source is a URL ending in `manifest.json`. It lists games and download locations. Each package has a separate human-readable details file. A player can look up one game without downloading the entire collection of notes and memory maps. Existing `.m2w` files work unchanged.
@@ -105,7 +107,7 @@ History lives in the local cache. A fresh cache cannot detect an old first snaps
 
 ## Author fields
 
-The top level contains a positive integer `generation`, a stable source `id`, a display `name` and a `patches` array. Source and patch IDs use 1–64 lowercase ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. IDs are labels within a source. Anyone can copy them.
+The top level contains a positive integer `generation`, a stable source `id`, a display `name` and a `patches` array. Source and patch IDs use 1â€“64 lowercase ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. IDs are labels within a source. Anyone can copy them.
 
 | Field per patch | What to provide |
 |---|---|
@@ -171,7 +173,7 @@ For MRL1 the loader clears a 16 KiB staging area at `[0x8c004000, 0x8c008000)`. 
 |---|---|
 | Release policy | `release`, `rollback`, optional `rollback_reason` and `github` |
 | Display and choice | `id`, `title`, `version` |
-| Match | `disc_sha256` from bytes 16–47 of the package header |
+| Match | `disc_sha256` from bytes 16â€“47 of the package header |
 | RAM audit | `resident_hook` ranges, `resident_hook_bytes` and peak `resident_bytes` |
 | Download | `url`, `bytes`, `sha256` of the complete package |
 | Audit | `report` points to `reports/<sha256>.md` generated from the same record |
@@ -207,4 +209,9 @@ The publisher's `resolve()` helper demonstrates priority and variant selection u
 
 ### Rollout and trust
 
-The Pico looks up signed objects directly by full disc digest. Publisher audit manifests remain available independently for PC validation. A patch key only grants patch trust. Firmware and loaders require the pinned project key.
+The Pico looks up signed objects directly by full disc digest. Publisher audit manifests remain available independently for PC validation. A new custom source defaults to patch trust only. See [independent releases](RELEASE-POLICY.md) for per-component trust and tested combinations.
+
+
+## Optional connection label for Loader 4 and later
+
+For MRL1 and MWP1, use an ASCII label of at most 43 bytes followed by a NUL in bytes 80 through 123. Write ASCII C1B for BBA emulation or C1M for modem emulation at offsets 124 through 126. Keep byte 127 zero. Set this before hashing and signing the package. The field describes the primary connection for display only. It never changes the driver. Existing Beta 5 packages retain their original signatures and use an exact package digest lookup on the Pico. Other unmarked packages show Unspecified.

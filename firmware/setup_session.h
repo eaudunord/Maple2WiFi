@@ -67,9 +67,18 @@ static unsigned web_session(struct netif *normal,int mode){
     if(web_cancel())return WEB_STOP;
     if(action==WEB_SAVE && web->next.lan==1){
         if(!web_candidate(web->next.ip,web->lease,web->next.mask,web->next.gw))return WEB_STOP;
-        panel_message("TESTING STATIC IP","CHECKING GATEWAY");
-        web->changed=1;web_detach_static(n);
-        if(!web_static() || web_cancel())return WEB_STOP;
+        // Keep an already verified, unchanged Dreamcast address during LAN edits.
+        int reuse=0;
+#ifdef M2W_SPLIT
+        reuse=!web->changed && mode==WEB_LAN && settings.lan==LAN_STATIC &&
+              !memcmp(settings.ip,web->next.ip,4) && game_live() &&
+              !memcmp(&game_ip,web->next.ip,4);
+#endif
+        if(!reuse){
+            panel_message("TESTING STATIC IP","CHECKING GATEWAY");
+            web->changed=1;web_detach_static(n);
+            if(!web_static() || web_cancel())return WEB_STOP;
+        }
     }
 #ifdef M2W_SPLIT
     if(action==WEB_SAVE && (!netif_is_link_up(n) || memcmp(netif_ip4_addr(n),web->lease,4) ||
@@ -96,14 +105,11 @@ static void setup_run(struct netif *normal,int mode){
         web=calloc(1,sizeof *web);
         if(!web)break;
         unsigned action=web_session(normal,mode);
-#ifdef M2W_FEEDS
-        if(!web_cancel() && action==WEB_LOADER_SD){
-            panel_message("CHECKING LOADER","KEEP POWER ON");
-            int ok=ld_import();
-            panel_message(ok?"LOADER INSTALLED":"LOADER REJECTED","RESTARTING");
-            watchdog_reboot(0,0,2200);
-            for(;;)sleep_ms(1000);
+        if(action==WEB_STOP && !web_cancel() && (web->action==WEB_SAVE || web->action==WEB_JOIN)){
+            panel_message("NOT SAVED","CHECK NETWORK AND IP");
+            sleep_ms(3500);
         }
+#ifdef M2W_FEEDS
         if(!web_cancel() && (action==WEB_RESTORE || action==WEB_IMPORT)){
             panel_message("RESTORING SETTINGS","KEEP POWER ON");
             int ok=action==WEB_IMPORT?legacy_import():backup_run(0);
@@ -126,8 +132,11 @@ static void setup_run(struct netif *normal,int mode){
             panel_message("SAVING CONFIG","DO NOT POWER OFF");
             if(!setup_busy()){
                 const char *err=action==WEB_SERVICES?upload_commit():web_persist();
-                panel_message(err?err:"SETTINGS SAVED","RESTARTING");
-                watchdog_reboot(0,0,2000);
+                char note[22]="RESTARTING";
+                if(!err && action==WEB_SAVE && web->next.debug)
+                    snprintf(note,sizeof note,"DEBUG " WEB_IP,WEB_OCTETS(web->next.debug_ip));
+                panel_message(err?err:"SETTINGS SAVED",note);
+                watchdog_reboot(0,0,err?6000:4000);
                 for(;;)sleep_ms(1000);
             }
         }

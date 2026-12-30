@@ -56,7 +56,7 @@ async function run(cancel,damage,exit=false){
         return {text:()=>status};
     };
     const window={};
-    vm.runInNewContext(script+'\n'+extra,{document:{getElementById:k=>fields[k]||(['p0','e0','a0'].includes(k)?fields[k]={}:null)},window,location,Option:class{},
+    vm.runInNewContext(script+'\n'+strings(fs.readFileSync(__dirname+'/../firmware/setup_trust.h','ascii'))+'\n'+extra,{document:{getElementById:k=>fields[k]||(['p0','e0','a0','t0','p1','e1'].includes(k)?fields[k]={}:null)},window,location,Option:class{},
         URLSearchParams,TextDecoder,TextEncoder,fetch,confirm:()=>!cancel});
     await new Promise(setImmediate);
     assert(fields.editor.disabled && fields.save.disabled && fields.exit.disabled);
@@ -100,7 +100,7 @@ async function run(cancel,damage,exit=false){
     if(!cancel){fields.normal.onclick();window.onhashchange();}
     fields.dcnow.checked=true;fields.dcname.value='Test';fields.dcemail.value='test@example.org';
     await fields.save.onclick();
-    assert.equal(saved.bulk,'256');assert.equal(saved.prefs,'16384|1;3|@||;');
+    assert.equal(saved.bulk,'256');assert.equal(saved.prefs,'16384|1;3|@||;1|@sd||;');
     assert.equal(saved.dcnow,'1');assert.equal(saved.dcname,'Test');assert.equal(saved.dcemail,'test@example.org');
     assert.equal(saved.gamespy,'0');assert.equal(saved.bba,'1');assert.equal(saved.token,token);assert.equal(saved.dns,'192.0.2.3');
     assert.equal(saved.debughost,'192.0.2.21');assert.equal(saved.debug,'1');

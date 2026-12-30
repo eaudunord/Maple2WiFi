@@ -19,6 +19,8 @@ static uint8_t banks[2][BUNDLE_SIZE], scan_record[40];
 // A developer request borrows the inactive bank until the next catalog refresh.
 enum { PKG_IDLE, PKG_REQUEST, PKG_READY, PKG_MISS };
 static atomic_uint package_state;
+static char package_provider[33];
+static uint8_t package_medium;
 // Only core 1 changes the page cursor. A header read alone is a preview.
 static unsigned package_cursor;
 static atomic_uint package_progress;
@@ -103,6 +105,11 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
         return r;
     }
     if(op==256 && size==52 && token==ticket && result && update_state==IDLE){
+#if defined(M2W_MIN_LOADER) && M2W_MIN_LOADER > 0
+        // Bundled recovery remains bootable. Never pass a newer package to
+        // a known incompatible stage 2. Older stage 1 may omit the handoff.
+        if(boot_source && boot_release<M2W_MIN_LOADER){r[13]=1;r[15]=2;return r;}
+#endif
         if(package_state==PKG_IDLE){
             memcpy(package_id,q+16,32);
             package_state=PKG_REQUEST;
@@ -111,6 +118,7 @@ static const uint8_t *catalog_reply(const uint8_t *q,unsigned size){
         r[13]=1;
         unsigned ps=package_state;
         r[15]=ps==PKG_READY?1:ps==PKG_MISS?2:0;
+        if(ps==PKG_READY){memcpy(r+16,package_provider,sizeof package_provider);r[51]=package_medium;}
         return r;
     }
     if(op>=257 && op<257+(BUNDLE_SIZE+191)/192 && size==16 &&

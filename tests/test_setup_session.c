@@ -5,7 +5,8 @@
 #define SD_HOST_TEST
 #define M2W_SPLIT
 static unsigned char game_ip[4]={192,0,2,98};
-static int game_live(void){return 1;}
+static int live=1,probes;
+static int game_live(void){return live;}
 #include "setup_form.h"
 static const char panel_mac[]="00:11:22:33:44:55";
 static void sd_random(uint8_t *p,unsigned n){memset(p,42,n);}
@@ -65,6 +66,10 @@ static unsigned web_start_ap(void){
 }
 static unsigned web_serve(unsigned mode,const char *s,const char *p){
     web->mode=mode;listener_count++;
+    if(stage==6){
+        web->next.debug=1;sd_addr("192.0.2.21",web->next.debug_ip);
+    }
+    if(stage==7)web->next.ip[3]=99;
     if(stage==5){dismissed=1;return WEB_SAVE;}
     if(stage==3){
         loader_request();return WEB_SAVE;
@@ -72,7 +77,7 @@ static unsigned web_serve(unsigned mode,const char *s,const char *p){
     return WEB_SAVE;
 }
 static int web_static(void){
-    lan.mode=1;
+    probes++;lan.mode=1;
     if(stage==4)loader_request();
     return 1;
 }
@@ -93,6 +98,7 @@ int main(void){
                 strcpy(settings.secret.ssid,"original");
                 struct netif *n=wired?&ax:cyw43_state.netif;
                 current=n;cyw43_state.itf_state=!wired;lan.mode=1;lan_start(n);
+                live=stage!=4;
                 setup_initial(n);
                 assert(loader_seen && !web && current==n && lan.mode==1 && n->ip[3]==42 && game_ip[3]==98);
                 assert(!strcmp(settings.secret.ssid,"original"));
@@ -100,6 +106,14 @@ int main(void){
                 setup_initial(n);assert(listener_count==count);
             }
         }
+        desired=loader_seen=dismissed=recovery=0;stage=6;live=1;probes=0;
+        struct netif *normal=wired?&ax:cyw43_state.netif;
+        web_state state={0};web=&state;lan_start(normal);
+        assert(web_session(normal,WEB_LAN)==WEB_SAVE && !probes && !state.changed &&
+               state.next.debug && state.next.debug_ip[3]==21);
+        stage=7;
+        assert(web_session(normal,WEB_LAN)==WEB_STOP && probes==1);
+        web=NULL;
         desired=loader_seen=0;setup_flag=0;setup_blank=1;stage=3;
         listener_count=ap_count=0;settings.secret.ssid[0]=0;lan.mode=0;
         struct netif *n=wired?&ax:cyw43_state.netif;

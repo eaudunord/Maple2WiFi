@@ -29,7 +29,7 @@ class FirmwareFeed(unittest.TestCase):
         return f.fetch(self.url, self.cache, self.key.public_key(), self.get)
 
     def test_tag_and_repeat(self):
-        self.config.pop("commit")
+        self.config.pop("commit", None)
         self.config["tag"] = "fw-v1"
         self.doc = f.sign(self.config, self.data, self.key)
         release, path = self.fetch()
@@ -59,8 +59,17 @@ class FirmwareFeed(unittest.TestCase):
         self.assertFalse((self.cache / "current.json").exists())
 
     def test_rollback_policy(self):
-        self.doc = f.sign(dict(self.config, release=2, generation=2), self.data, self.key)
+        # Signing must reject a version that differs from the compiled image.
+        with self.assertRaisesRegex(ValueError, "Compiled release"):
+            f.sign(dict(self.config, release=self.config["release"]+1), self.data, self.key)
+        self.doc = f.sign(dict(self.config, generation=2), self.data, self.key)
         self.fetch()
+        # Model the cache after a newer version has already been installed.
+        state = self.cache / "current.json"
+        record = f.read_json(state)
+        record["release"] += 1
+        record["manifest"] = "0"*64
+        state.write_bytes(f.encode(record))
         for gen in (1, 2, 3):
             self.doc = f.sign(dict(self.config, generation=gen), self.data, self.key)
             with self.assertRaises(ValueError):

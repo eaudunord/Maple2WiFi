@@ -10,10 +10,13 @@ configure_file(../../firmware/catalog/catalog.h ${CMAKE_CURRENT_BINARY_DIR}/cata
 add_custom_command(OUTPUT stub.h
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stub.py --catalog
     DEPENDS catalog.h cycle_meta.h driver.h stub.py postcopy.c dma_pull.h pull.h install.h ../resident/handoff.s VERBATIM)
-add_executable(shared trial.c stub.h ../resident/handoff.s)
+add_custom_command(OUTPUT glyphs.h
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ui_fonts.py glyphs.h
+    DEPENDS ui_fonts.py Rajdhani-SemiBold.ttf ../../firmware/setup_ui.h VERBATIM)
+add_executable(shared trial.c glyphs.h stub.h ../resident/handoff.s)
 target_compile_definitions(shared PRIVATE M2W_STREAM=1 M2W_CATALOG=1 M2W_MOUNTED=1 M2W_DIAGNOSTIC=1)
 option(M2W_BOOT_DISC "Prompt for a retail GD-ROM after booting from CD-R" OFF)
-set(M2W_STAGE_RELEASE 1 CACHE STRING "Release of the bundled stage 2")
+set(M2W_STAGE_RELEASE 5 CACHE STRING "Release of the bundled stage 2")
 target_compile_definitions(shared PRIVATE M2W_STAGE_RELEASE=${M2W_STAGE_RELEASE})
 target_include_directories(shared PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 set(M2W_DIAGNOSTIC_DIR "" CACHE PATH "Private ut/ and ps/ resident builds")

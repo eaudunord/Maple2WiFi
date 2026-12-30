@@ -39,7 +39,7 @@ static void init_wave(void){
         }
     }
 }
-static void __not_in_flash_func(send_frame)(const uint8_t *bytes,unsigned n){
+static void __attribute__((optimize("O3"))) __not_in_flash_func(send_frame)(const uint8_t *bytes,unsigned n){
     uint8_t crc=0;
     for(unsigned i=0;i<n;i++)crc^=bytes[i];
     unsigned mask=3u<<base;
@@ -65,7 +65,7 @@ static void __not_in_flash_func(send_frame)(const uint8_t *bytes,unsigned n){
     pio_sm_set_enabled(BUS,1,false);
     pio_sm_set_consecutive_pindirs(BUS,1,base,2,false);
 }
-static void __not_in_flash_func(bus_loop)(void){
+static void __attribute__((optimize("O3"))) __not_in_flash_func(bus_loop)(void){
 #ifdef M2W_UPDATE
     cache_victim_init();
 #endif
@@ -154,8 +154,10 @@ static void __not_in_flash_func(bus_loop)(void){
 #include "direct.h"
 #ifdef M2W_UPDATE
 #define M2W_FEEDS
+#define M2W_PAIR
+static bool trial_loader_ready(void);
 static int package_lookup(int online,int first);
-static const char *disc_label;
+static const char *disc_label,*disc_provider;
 #include "catalog_net.h"
 #include "redirect_update.h"
 #endif
@@ -171,6 +173,14 @@ static const char *disc_label;
 #include "ota.h"
 #include "redirect_https.h"
 #include "feed_https.h"
+static bool trial_loader_ready(void){
+    if(feeds.trial==ota.version && feed_paired(&feeds.seen)){
+        if(feeds.seen.fw!=pair_contract.release || feeds.seen.minimum_loader!=pair_contract.minimum ||
+           !feed_hash(&ld_active,sizeof ld_active,feeds.seen.loader_hash))return false;
+    }
+    return ld_pair_valid && (!pair_contract.minimum ||
+        (ld_available && ld_active.release>=pair_contract.minimum));
+}
 #endif
 
 // Keep polling lwIP during association so timeouts, teardown and pending
@@ -239,10 +249,14 @@ int main(void){
     memcpy(update_key,settings.secret.pairing,32);
     patch_enabled=false;
     feed_restore();
+    unsigned running_version=little((const uint8_t*)(XIP_BASE+OTA_IMAGE+12));
+    if(feed_recover(running_version))panel_message("UPDATE REVERTED","PREVIOUS PAIR");
     link_bulk=feeds.bulk;
     if(!feed_addr || !source_valid(feed_addr))link_bulk=(bulk_config){0};
     log_card=sources.sd_log && card_present;
     ld_restore();
+    ld_select_pair(rom_flash_runtime_to_storage_addr(XIP_BASE)-XIP_BASE,
+        running_version,pair_contract.minimum,pair_contract.release);
     ota_allowed=false;
     if(patch_enabled)memcpy(&patch_host.addr,settings.patch_ip,4);
 #ifdef M2W_VPN
@@ -416,7 +430,7 @@ int main(void){
         }
         if(!gh.job && !fetch.running && wifi && !loader_seen && !ota_busy() &&
            !ota.trial && !ota.waiting && !ota.size && !dc.pcb && !dc.syncing &&
-           ota.enabled && cache_victim_ready &&
+           ota.enabled && !ld_restart && cache_victim_ready &&
            (auto_next>=0 || !gh.stamp || sys_now()-gh.stamp>=21600000u)){
             int i=auto_next>=0?auto_next:next_source(0,1);
             if(i>=0){auto_next=-1;selected_source=i;feed_begin(FEED_CHECK,true);}

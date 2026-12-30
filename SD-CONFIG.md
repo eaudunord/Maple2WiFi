@@ -1,12 +1,12 @@
 # Network settings
 
-[First-time setup](README.md) · [VPN](VPN.md) · [Patch server](SERVER.md)
+[First-time setup](README.md) Â· [VPN](VPN.md) Â· [Patch server](SERVER.md)
 
 ## Change your Wi-Fi network
 
 While disconnected from online play, hold the front button for **three seconds** and release it. On a phone or computer connected to the same network, open the address on the adapter screen. Enter the four-digit PIN and select **Log in**.
 
-In the build 5 test firmware, select a network profile. Pick an empty one to keep your current network. Choose **Search for networks**, select a network, choose **Next**, enter its password and choose **Finish**. You can store up to four networks. The selected one is used at startup.
+Select a network profile. Pick an empty one to keep your current network. Choose **Search for networks**, select a network, choose **Next**, enter its password and choose **Finish**. You can store up to four networks. The selected one is used at startup.
 
 If you can't reach the old network, hold the front button for **ten seconds**. This temporarily starts first-time setup and keeps your saved networks. If Ethernet is connected, unplug it first to use the temporary Wi-Fi network.
 
@@ -73,7 +73,7 @@ Games using the broadband adapter normally keep their own static address or DNS 
 
 ## Where settings are saved
 
-Build 5 always uses internal settings. Use **Advanced > Backup and restore** to import existing SD profiles or restore an encrypted backup from this Pico. See the [hardware guide](SETTINGS-TEST.md). Earlier public builds can give card settings priority. Power off before inserting or removing it.
+The firmware always uses internal settings. Use **Advanced > Backup and restore** to import existing SD profiles or restore an encrypted backup from this Pico. See the [hardware guide](SETTINGS-TEST.md). Earlier public builds can give card settings priority. Power off before inserting or removing it.
 
 Use setup only on a trusted network. The browser connection uses HTTP. Keep the card, backups and logs private. Dreamcast Now sharing is optional. Leave it off if you don't want to send presence information.
 
@@ -84,3 +84,8 @@ Enable sharing under **Advanced > Dreamcast Now**. Your name, game and online st
 With sharing enabled, the Pico starts synchronizing its clock when the network comes up. Sharing starts after game traffic and stays off during DCNet sessions. See [Dreamcast Now diagnostics](SERVER.md#dreamcast-now-diagnostics) for the events to check.
 
 The Maple2WiFi heading uses an embedded subset of [Odibee Sans](OdibeeSans-OFL.txt) under the SIL Open Font License.
+
+
+## Game patch source
+
+In Advanced, SD card is a permanent entry for /M2W/. It defaults to enabled after existing network sources, including when migrating older settings. Change its priority to prefer local files. A missing card, missing file or invalid package header lets the search continue. Disabling it prevents patch reads, including offline. It does not disable backups, logging or manual game loader installs. Firmware checks use the network entries only.

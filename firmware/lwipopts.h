@@ -47,7 +47,11 @@ void dc_set_time(unsigned seconds);
 #endif
 #define MEM_SIZE 32768
 #define TCP_MSS 1460
-#define TCP_WND (8*TCP_MSS)
+// altcp returns credit after TLS has a complete record. Leave room for
+// 16 KiB of content, framing and the delayed window update threshold.
+#define TCP_WND (16*TCP_MSS)
+// Bound a gap-filling segment plus queued data for Maple stream receivers.
+#define TCP_OOSEQ_MAX_BYTES (6*TCP_MSS)
 #define TCP_SND_BUF (8*TCP_MSS)
 #define MEMP_NUM_TCP_SEG 32
 #define PBUF_POOL_SIZE 32

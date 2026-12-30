@@ -6,10 +6,14 @@
 #define LOG_DEFAULT 16384u
 typedef struct {
     char name[33],url[193],key[131];
-    uint8_t enabled,automatic,official;
+    uint8_t enabled,automatic,official; // automatic bit 0, explicit permissions in bits 1..4
+
 } source_item;
 typedef struct {
-    uint32_t count,log_kb,sd_log;
+    uint32_t count,log_kb;
+    // Reuse the upper bytes of the old little-endian 0/1 logging flag.
+    // Zero rank means last, so existing flash and backups retain SD fallback.
+    uint8_t sd_log,sd_rank,sd_disabled,reserved;
     source_item items[SOURCE_COUNT];
 } source_list;
 typedef union {
@@ -18,6 +22,14 @@ typedef union {
 } source_page;
 _Static_assert(sizeof(source_page)==3328,"source storage");
 static source_list sources;
+enum {ALLOW_PATCH=1,ALLOW_LOADER=2,ALLOW_FW=4};
+static unsigned permissions(const source_item *s){
+    return (s->automatic&16)?(s->automatic>>1)&7:7;
+}
+static int custom_updates(const source_item *s){return (s->automatic&48)==16 && s->key[0];}
+static unsigned sd_position(void){
+    return sources.sd_rank && sources.sd_rank<=sources.count ? sources.sd_rank-1u : sources.count;
+}
 static void refresh_official(void){
     for(unsigned i=0;i<sources.count;i++)
         if(sources.items[i].official)strcpy(sources.items[i].url,OFFICIAL_URL);
@@ -53,11 +65,21 @@ static int sources_parse(source_list *out,char *text){
     unsigned long limit=strtoul(text,&end,10);
     if(limit<4 || limit>1048576 || *end!='|' || (end[1]!='0' && end[1]!='1') || end[2]!=';')return 0;
     out->log_kb=limit;out->sd_log=end[1]-'0';
-    unsigned official=0;
+    unsigned official=0,sd=0;
     for(char *p=end+3;*p;){
+        if((p[0]=='0' || p[0]=='1') && !strncmp(p+1,"|@sd||;",7)){
+            if(sd++)return 0;
+            out->sd_rank=out->count+1;out->sd_disabled=*p=='0';p+=8;continue;
+        }
+        unsigned policy=0;
+        if(*p=='!' || *p=='~'){
+            if(p[1]<'0'||p[1]>'7')return 0;
+            policy=(*p=='!'?16:48)+2*(p[1]-'0');p+=2;
+        }
         if(out->count>=SOURCE_COUNT || (*p!='0' && *p!='1' && *p!='3') || p[1]!='|')return 0;
         source_item *s=out->items+out->count;
-        s->enabled=(*p-'0')&1;s->automatic=*p=='3';
+        s->enabled=(*p-'0')&1;s->automatic=policy|(*p=='3');
+        if((s->automatic&1) && !(permissions(s)&ALLOW_FW))return 0;
         char *name=p+2,*url=strchr(name,'|');
         if(!url)return 0;
         *url++=0;
@@ -71,7 +93,7 @@ static int sources_parse(source_list *out,char *text){
             strcpy(s->name,"eaudunord GitHub");strcpy(s->url,OFFICIAL_URL);s->official=1;
         }else{
             if(!*name || strlen(name)>32 || strlen(url)>192 || !parse_url(url,&endpoint) ||
-               !strcmp(url,OFFICIAL_URL) || !strcmp(name,"eaudunord GitHub") ||
+               !strcmp(url,OFFICIAL_URL) || !strcmp(name,"eaudunord GitHub") || !strcmp(name,"SD card") || !strcmp(name,"@sd") ||
                (key[0] && (strlen(key)!=130 || strncmp(key,"04",2) ||
                 strspn(key,"0123456789abcdef")!=130)))return 0;
             for(char *c=name;*c;c++)if((unsigned char)*c<32 || *c=='"' || *c=='\\' || *c==';')return 0;
@@ -80,10 +102,10 @@ static int sources_parse(source_list *out,char *text){
         for(unsigned i=0;i<out->count;i++)if(!strcmp(out->items[i].url,s->url))return 0;
         out->count++;
     }
-    return official==1;
+    return official==1 && sd==1;
 }
 static int next_source(unsigned i,int automatic){
     for(;i<sources.count;i++)if(sources.items[i].enabled &&
-        (!automatic || sources.items[i].automatic))return i;
+        (automatic ? (sources.items[i].automatic&1) && (permissions(&sources.items[i])&ALLOW_FW) : (permissions(&sources.items[i])&ALLOW_PATCH)))return i;
     return -1;
 }

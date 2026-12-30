@@ -2,7 +2,11 @@
 
 The retail CD-R and openMenu each start a small bootstrap (stage 1) with a working loader (stage 2) embedded in it. The bootstrap asks the Pico in port D for a newer copy at each launch. It runs the selected copy in Dreamcast RAM before the disc swap or game identification. The Pico can serve it offline. No loader code needs to stay resident in the game.
 
-## Test the local build
+## Loader 5 game images
+
+The current game disc and openMenu dcload builds bundle Loader 5. An equal or older Pico copy is ignored. Holding B still allows patches with this release. Older images bundling Loader 4 need a stored Loader 5 for patches. The bootstrap shows Maple2WiFi and Loading... while it checks for a newer release. Hold B for the bundled copy. The loader header identifies the launch mode and actual version. See the [build and controller instructions](game/dcload/README.md).
+
+## Earlier Loader 1 to Loader 2 update test
 
 1. Back up your SD card and settings. Install the supplied Maple2WiFi.uf2 on a Pico 2 W using paired OTA or the existing USB installer. USB installation resets boot selection. This test uses firmware build 3. Keep a recovery UF2 handy.
 2. Burn Maple2WiFi-Bootstrap.cdi as a disc image, or copy M2W.BIN to Card Manager's tools/openMenu directory and regenerate the menu. Older single-stage discs and menus need this one-time replacement. Use controller A and adapter D.
@@ -14,17 +18,21 @@ No GitHub loader publication is required for the SD test. The existing GitHub fi
 
 ## Update policy
 
-On build 5, open Advanced on the LAN and select **Check for game loader updates**. Check the minimum firmware shown for each offer and apply the desired loader. Restart after installation. See [source setup and SD installation](SETTINGS-TEST.md).
+Open Advanced on the LAN and select **Check for game loader updates**. Check the minimum firmware shown for each offer and apply the desired loader. Restart after installation. See [source setup and SD installation](SETTINGS-TEST.md).
 
-The Pico verifies the descriptor with the firmware's pinned P-256 public key and checks the packed SHA-256 before committing. It verifies the cached copy again on boot. The Dreamcast trusts the physical adapter for authenticity and checks both hashes itself. Only use a trusted adapter. Missing, incompatible, equal or older releases use the embedded copy. Transfer errors, invalid lengths, hash or decompression errors and a 60-second data timeout also select the embedded copy. A loader that fails after taking control requires a reset and the B override.
+The Pico verifies the descriptor with the official or [publisher approved for game loaders](RELEASE-POLICY.md) and checks the packed SHA-256 before committing. It verifies the cached copy again on boot. The Dreamcast trusts the physical adapter for authenticity and checks both hashes itself. Only use a trusted adapter. Missing, incompatible, equal or older releases use the embedded copy. Transfer errors, invalid lengths, hash or decompression errors and a 60-second data timeout also select the embedded copy. A loader that fails after taking control requires a reset and the B override.
 
-The Pico uses up to 44 sectors of the paired patch cache, each with 256 bytes of ownership information and 3,840 data bytes. The first sector commits last. An interrupted in-place replacement can lose the previous cached loader. The embedded copy stays usable. Factory reset removes cached loader records. Neither install path needs VMU storage.
+An independent loader uses up to 44 sectors of the patch cache, each with 256 bytes of ownership information and 3,840 data bytes. Its first sector commits last. An interrupted independent replacement can lose the previous cached copy. Factory reset clears these independent records.
+
+With a [coordinated release](FEED-TEST.md#coordinated-release-channel), the last 22 sectors of each 732 KiB firmware bank hold loader data. Up to 22 more sectors per bank come from the patch cache. The bank-specific descriptor binds the sector map to the firmware release and ROM trial version. Each boot verifies the signed descriptor and the compressed image. An independent compatible loader with a higher generation can supersede the bank copy. A factory reset retains the bank copies as firmware dependencies. No VMU or SD space is required. If the old loader and new pair cannot coexist, the update stops before erasing the inactive image.
+
+Keep LD01, LD02 and the embedded recovery path stable for pressed or burned discs. Hold B to use the bundled copy. A known bundled loader below the firmware minimum receives a package miss. Keep the existing disc usable by publishing any newly required stage 2 at a higher release than the old bundled one.
 
 ## Publishing stage 2
 
 Use the [KOS build](BUILD.md) with a separate build directory and `-DM2W_STAGE_RELEASE=2` for release 2. Build the shared target and then the bootstrap target to produce STAGE2.BIN. Both launch modes use the same stage 2. Publish this raw image through the signing tool. Keep M2W.BIN for new discs or menus.
 
-Install Python packages cryptography and lz4. Use a passphrase-protected P-256 PEM key corresponding to the firmware's public key. Keep the private key outside the repository. Example for a new output directory
+For community releases use the [single publishing command](RELEASE-POLICY.md). These low-level instructions cover legacy loaders. Install Python packages cryptography and lz4. Use a passphrase-protected P-256 PEM key corresponding to the firmware's public key. Keep the private key outside the repository. Example for a new output directory
 
 ```sh
 python loader_feed.py build/update/STAGE2.BIN build/site/loader --generation 1 --release 2 --key /private/loader.pem

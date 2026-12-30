@@ -1,4 +1,4 @@
-"""Assemble the build 5 offline beta from the tested boot and settings kits."""
+"""Assemble the 0.9.0-beta.2 offline beta from the tested boot and settings kits."""
 import argparse
 from hashlib import sha256
 import io
@@ -18,8 +18,8 @@ from ota_service import dual_application
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-FW = 'ea7983577a287faf4801b48dee9262fbf99b46770093f6e00e323619c18b2e50'
-BOOT_SOURCE = '0b7b3e447e31836ef245ce402441b23222be6e0dfc74d6b5eb88296706f25371'
+FW = '8e5a20d2088417fa9c6c329e8f2d7b419781a8602a57ba9f114a8c3e3e12c6ca'
+BOOT_SOURCE = '2edc9e41ef62727a2daee25072afb2d75a4a23ecd7969dac69971aa694951e65'
 
 
 def require(ok, message):
@@ -54,9 +54,14 @@ def sources(boot):
     with ZipFile(origin) as old, ZipFile(result, 'w', ZIP_DEFLATED) as z:
         names = set(old.namelist())
         names.update('firmware/' + name + '.h' for name in
-                     ['sd_log', 'settings_backup', 'setup_extra', 'sources', 'wifi_wizard'])
-        names.update(['tests/settings_card.h', 'tests/test_repository.c', 'tests/test_patch_http.py',
-                      'tests/test_web_browser.py', 'patch_http.py', 'debug_server.py', 'SETTINGS-TEST.md'])
+                     ['sd_log', 'settings_backup', 'setup_extra', 'setup_trust', 'sources', 'wifi_wizard', 'feed_http', 'feed_response', 'release_policy'])
+        names.update(['firmware/package_connection.h', 'tests/settings_card.h', 'tests/test_repository.c', 'tests/test_patch_http.py',
+                      'tests/test_web_browser.py', 'publish.py', 'tests/test_publish.py', 'tests/catalog_feed.py', 'tests/test_catalog_feed.c', 'tools/publisher-example/publisher.json', 'release_policy.py', 'publish_release.py', 'RELEASE-POLICY.md', 'RELEASE-FORMAT.md', 'loader_feed.py', 'device_feed.py', 'firmware_feed.py', 'ota_service.py', 'game/shared/embed_loader.py', 'tools/patch_sync.py', 'tools/patch_manifest.py',
+                      'tests/test_dc_gate.c', 'tests/test_repository.py', 'tests/test_pair.c', 'tests/pair_fixture.py', 'tests/test_sd_priority.py', 'tests/test_release_policy.py', 'tests/test_release_policy.c', 'patch_http.py', 'debug_server.py', 'SETTINGS-TEST.md'])
+        names.update(['setup_pico.py','setup_sd.py','tests/test_dcnow.c','tests/test_dc_profile.c',
+                      'tests/test_setup_session.c','tests/test_stock_upload.c','tests/test_stock_page.js',
+                      'tools/policy-example/firmware.json','tools/policy-example/loader.json',
+                      'tools/policy-example/patch.json','PATCH-SOURCES.md','SERVER.md'])
         for name in sorted(names):
             data = old.read(name) if name.startswith('build/') else (ROOT/name).read_bytes()
             safe(name, data)
@@ -73,7 +78,7 @@ def assemble(boot, firmware, timing_file, dest):
         files[name] = data
 
     fw = firmware.read_bytes()
-    require(sha256(fw).hexdigest() == FW, 'Build 5 firmware changed')
+    require(sha256(fw).hexdigest() == FW, '0.9.0-beta.2 firmware changed')
     dual_application(fw)
     put('Maple2WiFi.uf2', fw)
     checks = {line[66:]:line[:64] for line in (boot/'SHA256SUMS').read_text().splitlines() if line}
@@ -85,20 +90,27 @@ def assemble(boot, firmware, timing_file, dest):
 
     for name in ('M2W.BIN', 'Maple2WiFi-Game.cdi', 'M2W/LOADER.BIN', 'COPYING'):
         put(name, checked(name))
-    verify_loader(files['M2W/LOADER.BIN'])
+    signed_loader = files['M2W/LOADER.BIN']
+    verify_loader(signed_loader)
+    menu = files['M2W.BIN']
+    require(signed_loader[:192] == (ROOT/'loader/loader.idx').read_bytes(), 'Loader index mismatch')
+    require(int.from_bytes(signed_loader[12:16],'little') == 5 and
+            menu[32776:32784] == bytes([5])+bytes(7) and
+            sha256(menu[32784:]).digest() == signed_loader[64:96], 'Bundled loader mismatch')
     put('source.zip', sources(boot))
-    for name in ('device.txt','device-public.pem','firmware-public.pem','firmware/manifest.json',
-                 'loader/manifest.json','manifest.json','index.json','FEED-TEST.md','OTA.md'):
+    for name in ('source.json','device.txt','device-public.pem','firmware-public.pem','firmware/manifest.json',
+                 'loader/manifest.json','manifest.json','index.json','FEED-TEST.md','OTA.md','RELEASE-POLICY.md','RELEASE-FORMAT.md','PATCH-SOURCES.md'):
         put(name,(ROOT/name).read_bytes())
     for row in audits.read_json(ROOT/'manifest.json')['patches']:
         for name in (row['report'], row['details'], 'packages/'+row['sha256']+'.m2w'):
             put(name,(ROOT/name).read_bytes())
+    put('game/shared/Rajdhani-OFL.txt', (ROOT/'game/shared/Rajdhani-OFL.txt').read_bytes())
     put('START-HERE.md', (ROOT/'BETA.md').read_bytes())
     for name in ('LICENSE', 'CREDITS.md', 'OdibeeSans-OFL.txt', 'firmware/vendor/dc-picolink/LICENSE'):
         put(name, (ROOT/name).read_bytes())
     for p in (ROOT/'firmware/notices').glob('*.txt'):
         put('notices/'+p.name, p.read_bytes())
-    for name in ('debug_server.py', 'patch_http.py', 'tools/patch_manifest.py', 'SETTINGS-TEST.md'):
+    for name in ('debug_server.py', 'patch_http.py', 'release_policy.py', 'tools/patch_manifest.py', 'SETTINGS-TEST.md', 'RELEASE-POLICY.md', 'PATCH-SOURCES.md', 'SERVER.md'):
         put('Server/'+name, (ROOT/name).read_bytes())
 
     audits.verify(ROOT)
@@ -109,7 +121,7 @@ def assemble(boot, firmware, timing_file, dest):
             {Path(r['source']).name for r in rows}, 'Package set changed')
     timing = json.loads(timing_file.read_bytes())
     require(set(timing) == {Path(r['source']).stem for r in rows}, 'Timing screen set changed')
-    report = ['# Build 5 game patches', '',
+    report = ['# 0.9.0-beta.2 game patches', '',
               'The static Maple screen checks the stock disc and boot file. Flags are leads for testing.',
               'See TIMING.json for module hashes and candidate locations. Emulator and console coverage remain separate.', '',
               'Hook addresses use cached RAM and an exclusive end. Unknown means evidence is incomplete.',
@@ -158,13 +170,15 @@ def assemble(boot, firmware, timing_file, dest):
         with ZipFile(stage) as z:
             require(z.testzip() is None and all(z.read(n)==d for n,d in files.items()),'Archive verification')
         stage.replace(dest)
-    print(dest, len(files), 'files', sha256(dest.read_bytes()).hexdigest())
+    digest = sha256(dest.read_bytes()).hexdigest()
+    dest.with_suffix(dest.suffix+'.sha256').write_bytes((digest+'  '+dest.name+'\n').encode())
+    print(dest, len(files), 'files', digest)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output',type=Path)
-    parser.add_argument('--boot',type=Path,default=ROOT/'build/maple2wifi-dcload-auto')
+    parser.add_argument('--boot',type=Path,default=ROOT/'build/loader5-beta')
     parser.add_argument('--firmware',type=Path,default=ROOT/'firmware/Maple2WiFi.uf2')
     parser.add_argument('--timing',type=Path,default=ROOT/'build/test4-timing.json')
     args = parser.parse_args()

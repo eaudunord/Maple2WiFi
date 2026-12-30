@@ -177,6 +177,23 @@ static void rule_publish(const redirect_rule *r,unsigned n){
     restored_count=n;memcpy(restored,r,n*sizeof *r);
 }
 #include "redirect_cache.h"
+static void debug_address_test(void){
+    uint8_t key[32]={1};
+    memset(flash,255,sizeof flash);
+    service_generation=service_addr=0;
+    sd_settings cfg={.debug=1,.afo={146,185,135,179}};
+    const char *ips[]={"193.168.0.21","192.168.0.21","193.168.0.21","192.168.0.21"};
+    for(unsigned i=0;i<4;i++){
+        uint8_t expected[4];
+        assert(sd_addr(ips[i],expected));
+        memcpy(cfg.debug_ip,expected,4);
+        assert(service_edit(&cfg,key));
+        memset(&cfg,0,sizeof cfg);
+        service_load(&cfg,key);
+        assert(cfg.debug && !memcmp(cfg.debug_ip,expected,4) && service_generation==i+1);
+    }
+    puts("Unpaired debug IP correction survived both service banks and cold reload");
+}
 static void redirect_tests(void){
     redirect_rule sample[COMPAT_MAX]={0};
     char body[]="172.17.18.2 146.185.135.179 9500\n172.17.1.1 146.185.135.179 9500 udp\n";
@@ -207,5 +224,5 @@ static void redirect_tests(void){
     puts("Redirect HTTP framing, validation, flash wear, interrupted update and recovery passed");
 }
 int main(void){
-    packages();services();migration();card_tests();redirect_tests();return 0;
+    packages();services();migration();card_tests();debug_address_test();redirect_tests();return 0;
 }

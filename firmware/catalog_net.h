@@ -10,6 +10,7 @@ static bool patch_enabled,ota_allowed;
 #endif
 #include "pico/sha256.h"
 #include "dcnet_ce.h"
+#include "package_connection.h"
 #include "pico/rand.h"
 static struct {
     struct udp_pcb *pcb;
@@ -138,7 +139,9 @@ static void update_poll(struct netif *sta,int wifi){
             }else if(prefer_github){
                 source=disc_label;valid=1;
 #endif
-            }else if(card_present && sd_package(package_id,buf) && package_shape(buf,little(buf+8))){
+            }
+#ifndef M2W_FEEDS
+            else if(card_present && sd_package(package_id,buf) && package_shape(buf,little(buf+8))){
                 source="sd";
                 valid=1;
             }else if(patch_enabled && !updater.missing && repository_paired && updater.index<BUNDLE_PAGES){
@@ -146,10 +149,17 @@ static void update_poll(struct netif *sta,int wifi){
                 valid=package_find(buf)>=0;
                 if(valid)dbg_event("PACKAGE_CACHE",IP_ADDR_ANY,0,little(buf+8),0,0,0);
             }
+#endif
 #elif defined(M2W_SD)
             if(!valid){source="sd";valid=sd_package(package_id,buf);}
 #endif
             if(valid){
+                memset(package_provider,0,sizeof package_provider);
+#ifdef M2W_FEEDS
+                snprintf(package_provider,sizeof package_provider,"%s",prefer_github?disc_provider:source);
+#else
+                snprintf(package_provider,sizeof package_provider,"%s",source);
+#endif
                 unsigned len=little(buf+8);
                 pico_sha256_state_t state;
                 sha256_result_t digest;
@@ -160,6 +170,7 @@ static void update_poll(struct netif *sta,int wifi){
                     pico_sha256_finish(&state,&digest);
                     hash=digest.bytes;
                 }
+                package_medium=package_connection(buf,hash);
                 // Adapt only the transfer bank after authenticating and
                 // caching the original. Recheck the exact outgoing digest.
                 const ce_route *ce=dcnet_enabled?ce_dcnet_package(buf,len,hash):NULL;

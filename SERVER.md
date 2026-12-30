@@ -1,13 +1,13 @@
 # Local HTTP patches and diagnostics
 
-Use the [LAN source guide](SETTINGS-TEST.md#test-a-lan-patch) for keys, addresses and setup. From the project directory, run the following with your PC address. Install Python 3.10 or later first.
+Use the [LAN source guide](SETTINGS-TEST.md#test-a-lan-patch) for addresses and setup. From the project directory, run the following with your PC address. Install Python 3.10 or later first.
 
 ```sh
 python -m pip install cryptography
-python patch_http.py --init-key --bind 192.168.0.21
+python patch_http.py --bind 192.168.0.21
 ```
 
-Omit --init-key after first use. Copy the displayed base URL and public key into **Advanced > Add source**. Save and restart. Give it priority 1 for local tests. Keep the private key in your profile. To receive logs too, stop the standalone server and use the following with your PC and Pico addresses.
+In **Advanced > Add source**, enter the displayed base URL, choose **Check source**, review the details and confirm trust. Save and restart. Give it priority 1 for local tests. Keep the private key in your profile. To receive logs too, stop the standalone server and use the following with your PC and Pico addresses.
 
 ```sh
 python patch_http.py --export-only
@@ -22,6 +22,17 @@ With logging enabled, find the game's `PATCH_BUILD` line with `stage=session`. T
 
 
 For a report, include the game and region, build, route, session number and relevant events. Measure intervals from the Pico's millisecond timestamps. Packet counters accumulate across sessions until reboot. Redact addresses, player details and private paths before sharing an excerpt.
+
+## Hosting a Pico source
+
+These limits apply to the development firmware with the updated HTTP client. Published Beta 5 still needs a direct URL with an uncompressed, unchunked response. See [the channel layout](FEED-TEST.md) for file names and signatures. A redirect only changes the current request. The next file starts at the configured source again.
+
+- Serve static files over IPv4. Use HTTP on the Pico's local subnet or public HTTPS with TLS 1.2, a matching hostname and the intermediate certificates. Third-party HTTPS sources can chain to ISRG Root X1, GTS Root R1 or GTS Root R4. The direct official request uses ISRG Root X1.
+- Return HTTP 200 with an accurate Content-Length, chunked transfer encoding, or close the connection after the file. Use only one framing method. The client requests identity encoding. Disable compression for these files, including device.txt.
+- Up to three 301, 302, 303, 307 or 308 redirects are allowed. Use a relative path, a path starting with one slash, or a full URL including the path. HTTP stays on the same host and port. HTTPS may switch to another public HTTPS host. Each new host must pass certificate verification.
+- Keep headers and trailers together within 16 KiB. Each line is limited to 2,048 bytes and each redirect URL and request path to 1,024 bytes. The configured source base URL still has a 192-byte limit.
+- Each index request has 18 seconds. Firmware and loader transfers have 180 seconds total and stop after 30 seconds without progress. Redirects share the request deadline. A game launch has a separate 4.45 second lookup budget shared across sources, so direct patch URLs are preferable.
+- Downloads restart from the beginning after a failure. Keep existing signed files available until the new release is verified. The Pico still verifies each downloaded package before use.
 
 ## Game server redirects
 

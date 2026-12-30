@@ -1,7 +1,11 @@
 #pragma once
 #include "lwip/tcp.h"
 static unsigned uncredited,stream_rx_busy,stream_tx_busy;
-_Static_assert(TCP_WND<=CAP,"The TCP receive window must fit the Maple ring");
+// A full ring refuses the complete callback for lwIP to retry after drain.
+// One in-order segment can also release the out-of-order queue. Allow
+// for PPP flag insertion (up to one extra byte per pair) or a partial TAP frame.
+_Static_assert((TCP_MSS+TCP_OOSEQ_MAX_BYTES)*3/2+1<=CAP,"PPP receive batch too large");
+_Static_assert(TCP_MSS+TCP_OOSEQ_MAX_BYTES+1516<=CAP,"TAP receive batch too large");
 
 static err_t stream_receive(struct pbuf *b){
     if(b->tot_len>CAP-used(&down)){stream_rx_busy++;return ERR_MEM;}

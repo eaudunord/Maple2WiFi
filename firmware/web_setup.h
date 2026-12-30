@@ -62,8 +62,8 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
     char *body=NULL;
     int kind=web_request(c->data,c->used,web->host,&body);
     if(!kind && c->used<sizeof c->data-1)return ERR_OK;
-    if(kind==1 || kind==5 || kind==6){
-        const char *asset=kind==1?setup_html:kind==5?setup_js:setup_extra;
+    if(kind==1 || kind==5 || kind==6 || kind==7){
+        const char *asset=kind==1?setup_html:kind==5?setup_js:kind==7?setup_trust:setup_extra;
         if(tcp_write(pcb,asset,strlen(asset),TCP_WRITE_FLAG_COPY)!=ERR_OK)return web_close(c,1);
         tcp_output(pcb);
         return web_close(c,0);
@@ -87,7 +87,9 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
         snprintf(out,cap,rc==2?"M2W-STAGED":rc?"M2W-NEXT":"M2W-REJECT");
     }
     else if(kind==2 && web_form(body,&fields)){
-        action=web_submit(&fields,out,cap);
+        if(gh.committed && strcmp(fields.action,"srcstate") && strcmp(fields.action,"srcack"))
+            snprintf(out,cap,"Restart pending.");
+        else action=web_submit(&fields,out,cap);
     }
     else snprintf(out,cap,"Invalid request.");
     mbedtls_platform_zeroize(&fields,sizeof fields);
@@ -178,6 +180,7 @@ static void web_wait(unsigned ms){
         sleep_ms(1);
     }
 }
+static void web_loader_restart(void);
 static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     struct netif *n=web->net;
     if(mode!=WEB_AP && (ip4_addr4(netif_ip4_addr(n))==98 ||
@@ -217,11 +220,36 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     }
     while(panel_flush()){}
     uint32_t start=sys_now();
+    unsigned shown_step=UINT32_MAX;
     while(!web_cancel() && web_active(web->action,sys_now()-start)){
         web_wait(2);
         if(survey.state==1 || survey.state==2)survey_poll();
+        if(web->sd_install && !web_cancel()){
+            start=sys_now();
+            panel_message("CHECKING LOADER","KEEP POWER ON");
+            web->sd_install=0;
+            if(ld_import())web_loader_restart();
+            feed_status="SD loader verification or write failed. No restart.";
+            panel_message("LOADER REJECTED","CHECK SD CARD");
+        }
         if(web->backup==1 && !web_cancel())web->backup=backup_run(1)?2:3;
-        if(gh.job)feed_poll(mode==WEB_LAN && !web_cancel());
+        if(gh.job){
+            unsigned job=gh.job;
+            if(gh.pair || job==FEED_FW || job==LD_INSTALL)start=sys_now();
+            feed_poll(mode==WEB_LAN && !web_cancel());
+            if(job==LD_INSTALL && !gh.job && ld_restart)web_loader_restart();
+            if(job==FEED_FW){
+                unsigned step=gh.headers && fw_target.size?gh.used*10/fw_target.size:0;
+                if(!gh.job || step!=shown_step){
+                    char note[22],pin[22];
+                    snprintf(note,sizeof note,"FIRMWARE %u%%",step*10);
+                    snprintf(pin,sizeof pin,"WEB SETUP   PIN %.4s",web->pin);
+                    panel_progress(web->host,pin,gh.job?note:"UPDATE STOPPED");
+                    while(panel_flush()){}
+                    shown_step=gh.job?step:UINT32_MAX;
+                }
+            }
+        }
         if(local_probe==1){
             if(sys_now()-probe_start>5000)ota_stop("NO OFFER");
             else ota_poll(n,1);
@@ -261,6 +289,22 @@ static unsigned web_serve(unsigned mode,const char *ssid,const char *password){
     if(!web->action)web->action=WEB_STOP;
     web_wait(1200);
     return web_cancel()?WEB_STOP:web->action;
+}
+// Keep serving the result until the popup is displayed. A disconnected
+// browser must never prevent an already verified image from booting.
+static void web_trial_notice(void){
+    if(!web_open || !web || !web->listen)return;
+    web->notice_ack=0;
+    uint32_t start=sys_now();
+    while(!web->notice_ack && !web_cancel() && sys_now()-start<5000u)web_wait(10);
+    web_wait(250);
+}
+static void web_loader_restart(void){
+    panel_message("LOADER VERIFIED","RESTARTING");
+    gh.committed=true;
+    web_trial_notice();
+    watchdog_reboot(0,0,500);
+    for(;;)sleep_ms(1000);
 }
 static int web_start_ap(void){
     char ssid[16],password[15];
@@ -319,7 +363,15 @@ static const char *web_persist(void){
     profile_capture(&networks.slots[web->slot],&web->next);
     const char *err=NULL;
     if(!service_edit(&web->next,key))err="SERVICE WRITE ERROR";
-    else if(!profile_write(key))err="FLASH SAVE ERROR";
+    else{
+        // Verify the bank selected by the cold boot path before reporting success.
+        sd_settings check={0};
+        service_load(&check,key);
+        if(!service_addr || check.debug!=web->next.debug ||
+           memcmp(check.debug_ip,web->next.debug_ip,4))err="DEBUG VERIFY ERROR";
+        mbedtls_platform_zeroize(&check,sizeof check);
+        if(!err && !profile_write(key))err="FLASH SAVE ERROR";
+    }
 #ifdef M2W_DUAL_BOOT
     if(!err && !dual_configure(web->dual))err="BOOT SETTING ERROR";
     if(!err){

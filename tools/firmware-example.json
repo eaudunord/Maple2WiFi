@@ -1,9 +1,11 @@
 {
   "repo": "eaudunord/Maple2WiFi",
-  "commit": "85a456c28600e9b9d3942324db38bc9dcc5471b1",
-  "generation": 1,
-  "release": 1,
-  "version": "85a456c",
+  "tag": "v0.9.0-beta.2",
+  "generation": 11,
+  "release": 2148073559,
+  "version": "0.9.0-beta.2",
+  "notes": "Bundled Loader 5, coordinated updates and URL-based source setup. Upgrade from public Beta 5 over USB.",
   "rollback": false,
-  "notes": "Pico 2 W dual-boot installer with updated broadband and DCNet support."
+  "minimum_loader": 5,
+  "recommended_loader": 5
 }

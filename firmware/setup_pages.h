@@ -40,7 +40,7 @@ typedef struct {
 #ifdef M2W_FEEDS
     bulk_config bulk;
     source_list prefs;
-    unsigned backup,legacy,has_backup;
+    unsigned backup,legacy,has_backup,sd_install,notice_ack;
 #endif
     unsigned autold,github,priority,autoarm;
     unsigned capable,dual,installed,mode,action,failures,slot,ethernet,changed,radio;
@@ -99,11 +99,19 @@ static void web_snapshot(char *out,size_t cap,int login){
     }
 #ifdef M2W_FEEDS
     if(login && pos>0 && (size_t)pos<cap){
-        pos+=snprintf(out+pos,cap-pos,"],\"sdlog\":%u,\"logkb\":%u,\"card\":%u,\"legacy\":%u,\"backup\":%u,\"fw\":%u,\"loader\":%u,\"sources\":[",
-            sources.sd_log,sources.log_kb,!!card_present,web->legacy,web->has_backup,feeds.installed,ld_available?ld_active.release:1);
+        unsigned boot=0,origin=0;
+        char fw_id[33],ld_id[33];
+        publisher_text(fw_id,&installed.fw);publisher_text(ld_id,&installed.loader);
+#ifdef M2W_LOADER_BUS
+        unsigned seq=boot_seq;
+        boot=boot_release;origin=boot_source;
+        if((seq&1) || seq!=boot_seq)origin=0;
+#endif
+        pos+=snprintf(out+pos,cap-pos,"],\"boot\":%u,\"origin\":%u,\"sdlog\":%u,\"logkb\":%u,\"card\":%u,\"legacy\":%u,\"backup\":%u,\"fw\":%u,\"loader\":%u,\"sdpos\":%u,\"sden\":%u,\"fwid\":\"%s\",\"ldid\":\"%s\",\"sources\":[",
+            boot,origin,sources.sd_log,sources.log_kb,!!card_present,web->legacy,web->has_backup,feeds.installed,ld_available?ld_active.release:0,sd_position(),!sources.sd_disabled,fw_id,ld_available?ld_id:"");
         for(unsigned i=0;i<sources.count && pos>0 && (size_t)pos<cap;i++){
             const source_item *s=&sources.items[i];
-            pos+=snprintf(out+pos,cap-pos,"%s[\"%s\",\"%s\",\"%s\",%u,%u,%u]",i?",":"",s->name,s->url,s->key,s->enabled,s->automatic,s->official);
+            pos+=snprintf(out+pos,cap-pos,"%s[\"%s\",\"%s\",\"%s\",%u,%u,%u,%u]",i?",":"",s->name,s->url,s->key,s->enabled,s->automatic&1,s->official,s->automatic>>1);
         }
     }
 #endif
@@ -189,9 +197,10 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
 #ifdef M2W_FEEDS
     if(!bulk_parse(&web->bulk,f->bulk,f->bulk,"1"))REJECT("Use 128 to 1012 bytes in steps of 4.");
     if(!sources_parse(&web->prefs,f->prefs))REJECT("Check source URLs, keys, priorities and SD log size.");
+    if(!trust_changes(&web->prefs,f->consent))REJECT("Check the source and confirm trust before saving.");
     next.patch=next.ota=0;
     web->github=1;web->priority=1;web->autoarm=0;web->autold=0;
-    for(unsigned i=0;i<web->prefs.count;i++)web->autoarm|=web->prefs.items[i].automatic;
+    for(unsigned i=0;i<web->prefs.count;i++)web->autoarm|=web->prefs.items[i].automatic&1;
 #else
     if(next.ota && !next.patch)REJECT("Enable the patch server for OTA.");
     if(*f->pair){
@@ -209,9 +218,16 @@ static unsigned web_submit(web_fields *f,char *out,size_t cap){
 #endif
     int join=web->mode==WEB_AP || (!web->ethernet &&
         (strcmp(next.secret.ssid,web->next.secret.ssid) || strcmp(next.secret.pass,web->next.secret.pass)));
+    if(!join && next.debug && (!web->next.debug || memcmp(next.debug_ip,web->next.debug_ip,4))){
+        uint32_t ip=sd_num(next.debug_ip),mask=sd_num(next.mask),host=sd_num(web->lease);
+        if(((ip^host)&mask) || ip==host || !(ip&~mask) || (ip&~mask)==~mask)
+            REJECT("Enter a debug server on the Pico's local subnet.");
+    }
     web->slot=slot;web->dual=dual;web->next=next;
     mbedtls_platform_zeroize(&next,sizeof next);
-    snprintf(out,cap,"Checking settings. Watch the OLED for the result. Keep power connected.");
+    if(web->next.debug)
+        snprintf(out,cap,"Checking settings. Debug server " WEB_IP ". Check the Pico display for confirmation. Keep power connected.",WEB_OCTETS(web->next.debug_ip));
+    else snprintf(out,cap,"Checking settings. Watch the OLED for the result. Keep power connected.");
     return join?WEB_JOIN:WEB_SAVE;
 #undef REJECT
 }
