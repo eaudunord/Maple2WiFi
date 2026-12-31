@@ -1,12 +1,12 @@
 # Game patches
 
-Choose the line matching your game, region and version. These 36 experimental packages cover 33 titles. A match confirms the boot files. It does not guarantee that a server is available, a match will finish or every browser transition works.
+Find your game's **region and version** first. The 36 patches below cover 33 games. The loader checks the files used at startup. For what happened during play, see the [hardware notes](#hardware-observations-and-open-issues). A match can't tell you whether a server is still online.
 
-- **Pico2Maple microSD** — Download the file, rename it to the SD filename in the table and put it in the `M2W` folder. For example, use `M2W/A6EB61E0.M2W` for ChuChu Rocket!
-- **[PC server](../../SERVER.md)** — Keep the download name and copy the file into `paired-patches/packages`. Keep one package per disc revision.
-- **Upgrading** — Install the [current firmware](../../firmware/Maple2WiFi.uf2) first. Replace older patches on the card or server. The broadband drivers for Bomberman, Quake III and Unreal Tournament require the updated Maple transport.
+- **Using GitHub?** Leave the official source enabled. The Pico can get the patch for you.
+- **Using the adapter's card?** Download the file, rename it exactly as shown in the middle column and put it in `M2W`. For ChuChu Rocket! the full path is `M2W/A6EB61E0.M2W`.
+- **Using your PC?** Keep the downloaded name. Put one patch per game revision in the folder you give to [the local server](../../SERVER.md) with `--packages`. Restart the server after changing files.
 
-| Download | SD filename | In-game connection |
+| Download | SD filename | What the game sees |
 |---|---|---|
 | [4x4 Evolution (US v1.001)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/4x4Evolution.m2w) | `BB9F7DBE.M2W` | Modem |
 | [Alien Front Online (US v1.000)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/AlienFrontOnline.m2w) | `54900696.M2W` | Modem |
@@ -45,9 +45,9 @@ Choose the line matching your game, region and version. These 36 experimental pa
 | [World Series Baseball 2K2 (US v1.000)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/WSB2K2.m2w) | `E90C370B.M2W` | Modem |
 | [Worms World Party (US v1.001)](https://github.com/eaudunord/Maple2WiFi/raw/refs/heads/main/patches/packages/WormsWorldParty.m2w) | `C8438A5C.M2W` | Modem |
 
-## Choosing a connection
+## How the game connects
 
-Use the mode in the table even when the Dreamcast has a different physical adapter installed. Start with automatic IP and DNS for broadband. For [DCNet](../../SD-CONFIG.md#dcnet-for-modem-and-broadband-games), select the route before launching. The table describes the game interface. It does not list DCNet server availability.
+The last column describes the device the patch provides automatically. You can leave the expansion slot empty or keep your own hardware installed. Start with automatic IP and DNS for broadband. For [DCNet](../../SD-CONFIG.md#dcnet-for-modem-and-broadband-games), select the route before launching. Check DCNet separately for server availability.
 
 - **Hundred Swords and Rune Jade** — The listed builds include server changes for normal routing. Use the original Japanese disc layout. A translated or previously modified image can have the same boot files but different game data. See the [Windows CE notes](../../game/runtime/WINCE.md).
 - **Phantasy Star Online Ver. 2** — Choose the matching regional package for gameplay. The browser and network setup utility are unchanged. [Details](../../game/runtime/pso/README.md)
@@ -56,11 +56,11 @@ Use the mode in the table even when the Dreamcast has a different physical adapt
 
 ## Hardware observations and open issues
 
-These reports cover specific builds and test paths. The latest cleanup of the visual indicators has passed offline tests and still needs a console retest.
+These notes describe what we tested. We still need to repeat the display checks on a console with the release files.
 
 | Game | What was observed |
 |---|---|
-| Outtrigger US | Direct login worked. On DCNet the first DHCP offer arrived after the previous timeout. The new driver continued waiting, obtained a lease and exchanged game traffic. Multiplayer stability still needs testing. |
+| Outtrigger US | Direct login worked. On DCNet, the game waited for a slow DHCP reply, obtained an address and exchanged game traffic. Multiplayer stability still needs testing. |
 | Jet Grind Radio US | Repeated browser connections, disconnects and returns to gameplay worked. |
 | Ooga Booga US | The same modem session carried both VPN and direct lobby traffic. The updated OLED route display still needs confirmation on hardware. |
 | Quake III Arena US | Broadband play over Wi-Fi reached the online service. |

@@ -1,10 +1,20 @@
-# Maple transport
+# How the Dreamcast talks to the Pico
 
-The patched game submits a request at the end of its normal Maple DMA list. The adapter responds only to the custom command on port D. Core 1 handles the two-wire Maple link using PIO. Core 0 handles the network and the emulated modem or broadband adapter. The network loop and bus loop communicate through two 16 KiB rings.
+The Dreamcast already checks its controllers several times a second. A patched game adds one more request to the end of that list. The Pico in port D answers a special command. It passes the game's data between the controller cable and your network.
+
+If you're adding networking to a new game, start with the [SDK examples](sdk/README.md). The rest of this page is for writing a driver or reading a log.
+
+| Part | Job |
+|---|---|
+| Dreamcast | Sends the list of Maple requests using direct memory access (DMA). |
+| Pico core 1 | Uses programmable I/O (PIO) to read and write the two Maple wires. |
+| Pico core 0 | Handles the network and behaves like the modem or broadband adapter the game expects. |
+
+Two 16 KiB circular buffers carry data between the cores, one in each direction.
 
 ## Required expansion slot independence
 
-Every Maple2WiFi network mode must work with a modem, a Broadband Adapter, a LAN Adapter, or an empty expansion slot. The chosen Maple mode determines the virtual device. Never require an adapter swap, choose a driver from physical slot contents, or fall back to physical networking on failure. Normal boot and RGB-only mode preserve the stock hardware choices.
+A player should be able to leave any adapter in the expansion slot, or leave it empty. The patch chooses the device the game sees. If the Pico stops answering, report the failure. Switching to the physical adapter would hide the problem. Normal boot and RGB-only mode keep the game's original hardware choices.
 
 Check the launcher, game, browser, account utility and every reload. Trace ID readers, driver factories, reset and presence tests, and interrupt and DMA setup before the first network call. Redirect only verified network clients. Leave shared G2 services and unrelated peripherals alone. Validate the image and patch sites before installation. An unrecognized module is unsupported until reviewed.
 
@@ -12,7 +22,7 @@ For each of the four configurations, test cold launch, connect, exchange data, h
 
 ## Required flow control
 
-Every port, browser and secondary executable must implement these rules, including games that leave hardware handshaking disabled.
+A game can stop reading while the Pico still has data to deliver. Neither side can assume that the other has room for the next message. These rules apply to browsers and every program the game loads, even with hardware handshaking turned off.
 
 * Retain unread and unwritten bytes on a short transfer. Signal busy or keep the request pending when capacity runs out. A pending request must retain its original buffer and exact progress until completion or cancellation.
 * Advertise only free receive space. Keep polling at zero credit so opposite-direction traffic and acknowledgements can progress. Retry the same outstanding frame unchanged. Advance the transmit cursor exactly once after a valid acknowledgement. Cache replies for duplicate requests.
@@ -20,7 +30,18 @@ Every port, browser and secondary executable must implement these rules, includi
 * For TCP streams terminated on the Pico, return receive-window space when bytes move into the reliable Maple reply cache. Only retire outgoing data after lwIP accepts it. For translated TCP, the endpoints own the windows. Direct queues up to eight complete inbound TCP or UDP segments in arrival order, with 4096 bytes reserved for PPP control and worst-case escaping accounted for. Overflow can still cause TCP retransmissions or permanent UDP loss.
 * Before promoting a patch, exercise a stalled receiver, short transfers, simultaneous traffic, lost replies, full buffers, hangup and redial. Verify exact bytes and progress after the stall. Hardware acceptance includes sustained play under load and browser return where applicable.
 
-Both firmware modes accept `--debug-host`. The FLOW line reports cumulative values since boot. The two ring peaks are bytes. Busy counts refused uploads, zero_credit counts polls with data waiting but no credit, and retries counts cached responses. TCP rx_wait and tx_wait count blocked polls or callbacks. In Direct mode queued counts deferred segments, peak is maximum queue depth, overflow counts rejected packets, fail counts drain errors, flushed counts abandoned packets on teardown and serial_full counts failed serial output attempts. Check changes between samples. Retries and backpressure alone do not imply lost data.
+### Reading a FLOW line
+
+Enable debug logging in Advanced or use `--debug-host` with the setup tool. The counters run from power-on. Compare two samples from the same session. A retry or a full buffer by itself doesn't mean data went missing.
+
+| Counter | What it tells you |
+|---|---|
+| Ring peaks | Most bytes held in each buffer at once |
+| `busy`, `zero_credit`, `retries` | Refused uploads, polls with data waiting but no room, and replies sent again from the cache |
+| TCP `rx_wait`, `tx_wait` | Polls or callbacks that had to wait |
+| Direct `queued`, `peak` | Segments held for later and the longest queue |
+| Direct `overflow`, `fail` | Packets turned away and errors while emptying the queue |
+| Direct `flushed`, `serial_full` | Packets left when the session closed and failed attempts to write serial data |
 
 ## Frame format
 
@@ -109,7 +130,6 @@ tx_polls counts nonempty uploads, including continuations. queued_polls counts s
 
 paired counts uploads containing at least two records. batch gives three counts separated by slashes, in order of three-record uploads, four-record uploads and uploads ending in a partial record. The last count can overlap either of the first two. A partial second record counts toward paired but does not qualify for fit. Counts include accepted transactions once across retries. rejects counts refusals by the patched send callback, not packet loss or stock queue overflow.
 
-
 ### Comparing broadband runs
 
 Use one log per run, or select a single game with the optional time limits. Use the same server and map. Compare lobby and gameplay separately.
@@ -124,7 +144,6 @@ The summary weights window means by sample count. It cannot recover individual p
 SERVICE_US reports the longest observed service time in microseconds for each part of the adapter loop. net includes network callbacks. dc_net is the subset measured while a DCNow connection was present, so it can include unrelated work. vpn includes link checks, game handles game traffic, dc runs the DCNow scheduler, aux covers background services, log sends diagnostics and panel updates the screen. slow counts phases lasting at least one millisecond. These maxima can occur in different iterations.
 
 Run `python3 tests/test_ut_dma.py` from the repository root on Linux with GCC. This feeds the actual list builder into the adapter transaction handler with simulated registers and a synthetic game queue. It tests both byte orders at batch limits one through four. Extra polls measure the wait from the first eligible poll to acceptance of the last byte of a frame. The duplex cases generate independent traffic in each direction. The pressure cases drop acknowledgements and periodically withhold list space or skip a completion. They stress recovery and do not predict ordinary loss rates.
-
 
 ### Identifying the patch under test
 
@@ -161,7 +180,7 @@ Version 10 selects application Ethernet. Version 11 selects restricted dcload Et
 | 4 RESIZE | Requested bytes, no payload | Granted bytes, no payload |
 | 5 ECHO | Version 10 only, payload byte count and bytes | Identical payload, or four big-endian bytes of the Pico microsecond timer for an empty request |
 
-OPEN and RESIZE accept zero for the saved default or 128 through 1012 bytes in multiples of four. The Pico clamps requests to its maximum. Disabling application requests forces the default. A resize takes effect on acknowledgment without flushing queued bytes. If an ACK is lost, retry the exact same frame. DATA and ECHO can carry unaligned lengths up to the grant. Exclude final padding from the byte count. ECHO bypasses both Ethernet queues. Timer differences use unsigned subtraction.
+OPEN and RESIZE accept zero for the default or 128 through 1012 bytes in multiples of four. Protocol 10 uses 512 for zero and accepts the full range. The saved dcload limit applies to protocol 11 only. See the [native SDK](sdk/README.md). A resize takes effect on acknowledgment without flushing queued bytes. If an ACK is lost, retry the exact same frame. DATA and ECHO can carry unaligned lengths up to the grant. Exclude final padding from the byte count. ECHO bypasses both Ethernet queues. Timer differences use unsigned subtraction.
 
 A maximum frame uses all 255 Maple parameter words. Reserve 1024 bytes for the response and another 1024 bytes plus two DMA descriptor words for transmission. See [the application guide](game/dcload/BULK.md) and [tests/test_bulk.c](tests/test_bulk.c).
 

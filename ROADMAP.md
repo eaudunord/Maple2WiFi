@@ -1,10 +1,12 @@
-# Potential roadmap
+# Ideas for future releases
 
-These are proposals. [PROTOCOL.md](PROTOCOL.md) describes the current wire formats. Keep existing modem, Ethernet and package clients working without negotiation. Native games should be able to use a compatible adapter without OpenMenu or a patch server.
+The [SDK preview](sdk/README.md) already lets a game use the adapter directly. The ideas below would give games more control over how they connect. See the [protocol reference](PROTOCOL.md) for what works today.
 
-## First milestone - session requirements
+## Let a game ask for the connection it needs
 
-Use one session description for native games and loader-supplied patch manifests. Start with a small capability query and an asynchronous service request. Keep current data formats and the normal Maple cadence.
+Suppose a game needs a VPN to reach a private lobby. It should be able to ask the Pico whether that route is available, show progress and let the player cancel. It shouldn't freeze the controller while it waits.
+
+Use the same request for a new game and a patch loaded from a manifest. Keep the existing modem, Ethernet and patch formats working for older games. A native game should work without openMenu or a patch server.
 
 1. **Discover.** Return supported protocol versions, interfaces, services, link state and limits for payloads, queues and sockets. Leave any active session alone.
 2. **Request.** Supply a game ID, interface and service preferences. Each service can be required, preferred, optional or disabled. Distinguish unsupported features, policy denials and temporary failures. A required VPN must block transmission until the route is ready.
@@ -23,7 +25,7 @@ Use a compact, versioned binary encoding with bounded lengths and skippable opti
 
 Keep permanent settings under user control. Games may request temporary DNS, addressing, routes, endpoint redirects, VPN profiles, port mappings and DCNow presence within user policy. Keep management and game addresses separate. Exclude credentials, arbitrary SD access, DMZ controls, configuration writes and firmware installation from the game API.
 
-## Parallel investigation - UT latency at 60 Hz
+## Why does Unreal Tournament feel slow at 60 Hz?
 
 Compare a real BBA, physical modem through DreamPi, Maple modem and Maple Ethernet on the same server, map and similar player load. Record in-game ping, jitter, packet loss and lobby ping separately. Measure median and tail latency from individual samples where possible. Window averages cannot establish packet percentiles.
 
@@ -51,5 +53,5 @@ An [offline framing prototype](tools/netlink/netlink_wire.h) keeps 796 bytes of 
 | Native networking | Start with UDP datagrams, then TCP, asynchronous DNS and raw streams. Evaluate raw IP for games with their own stack. Retain virtual modem and Ethernet. |
 | Scheduling | Multiplex bounded channels with independent credit, retries, cancellation and fair scheduling. Allow opt-in replacement of stale real-time datagrams. Preserve reliable ordering. Negotiate transfer sizes and test batching before raising limits. |
 | Services | Public address discovery, port leases, time synchronization, link quality, opt-in presence and adapter-managed TLS with certificate validation. |
-| SDK | Publish a portable C API, KallistiOS integration, bare-metal and WinCE bindings, discovery, UDP echo, multiplayer, TCP and diagnostics examples. Evaluate a KOS network interface driver. |
+| SDK | Test the existing C and KallistiOS preview on hardware. Add a multiplayer example, diagnostics and support for Windows CE and games that run without an operating system. |
 | Interoperability | Publish wire examples, test vectors, an offline peer and conformance tests for other adapter implementations. Test legacy fallback, malformed requests, constrained hardware and all expansion slot configurations. |

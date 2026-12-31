@@ -1,8 +1,8 @@
-# Official release channel
+# How the official GitHub source works
 
-See [Add a source or publish your own](RELEASE-POLICY.md) for the URL setup workflow and readable dependency examples on development firmware.
+Pushing code to `main` won't change the download by itself. The Pico reads `device.txt` on `main` to find the release tag. We can keep working on the next version while players download the same tested files.
 
-The 0.9.0-beta.2 channel uses **v0.9.0-beta.2**, generation 11, with the M2W3 pair format and Loader 5. Upgrade from public Beta 5 by USB. The old patch-test branch stays frozen. See [OTA](OTA.md) for upgrade instructions.
+For 0.9.0-beta.2 the tag is `v0.9.0-beta.2`. This is publication 11, using M2W3 to install firmware and Loader 5 together. See [how to install an update](OTA.md) or [set up your own source](RELEASE-POLICY.md).
 
 | File | Purpose |
 |---|---|
@@ -12,7 +12,7 @@ The 0.9.0-beta.2 channel uses **v0.9.0-beta.2**, generation 11, with the M2W3 pa
 | [index.json](index.json) | All 36 package identities, tagged URLs and available hook metadata |
 | [loader/manifest.json](loader/manifest.json) | Loader 5 metadata |
 
-The Pico reads [device.txt on main](https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/heads/main/device.txt). Its first line is ASCII with a final LF. The earlier firmware-only format follows. See the M2W3 section below for this release.
+The Pico reads [device.txt on main](https://raw.githubusercontent.com/eaudunord/Maple2WiFi/refs/heads/main/device.txt). Its first line is ASCII with a final LF. The firmware-only format is M2W2. See the M2W3 section below for this release.
 
 ```text
 M2W2 generation firmware_release rollback app_bytes app_sha256 tag
@@ -24,7 +24,7 @@ Within that tag the Pico requests firmware/<app_sha256>.bin for OTA, loader/load
 
 ## Coordinated release channel
 
-Publish a firmware-only M2W2 bridge first. Older devices cannot parse an M2W3 pointer and will need USB provisioning if they miss the bridge. Keep the original LD01 and LD02 bootstrap protocol so the disc and openMenu continue to fetch stage 2 offline.
+Keep the original LD01 and LD02 bootstrap protocol so the disc and openMenu continue to fetch stage 2 offline.
 
 Build a dependent release with e.g. `M2W_RELEASE=6 M2W_MIN_LOADER=5 bash firmware/build.sh`. The min-size build retains speed optimization on the Maple send and receive loops. The firmware application must fit in 644 KiB. Set `minimum_loader` and `recommended_loader` in the signed firmware configuration to positive release numbers. The latter identifies the exact loader to stage and must be at least the minimum. Include its signed index and compressed file at the usual paths. A loader can require the target firmware even if the running release is older.
 

@@ -1,8 +1,12 @@
 # Reapplying edits when a game loads another executable
 
+A patch can work in the lobby and disappear when you start a match. Check which programs the game loads on the way in and on the way back. If it reloads code you've changed, arrange for the patch to run again at that point.
+
 ## Choosing a network path
 
-For new ports, prefer a game’s native broadband adapter path whenever it supports one. Check gameplay and each browser independently. Record the reason for using modem emulation when broadband is available, such as a required VPN route only implemented over PPP. A positive modem signature alone does not select the preferred route. The library scanner detects modem interfaces. Broadband builds require a matching game profile.
+Try broadband first when the game supports it. Check the game and each browser separately. The scanner can find a modem library in a game that also supports broadband. You'll need a matching game profile to build the broadband patch.
+
+If you choose modem emulation, write down why. For example, a private server may need a VPN route available only over the modem's PPP connection.
 
 PSO Ver. 2 requires separate review. Its bootstrap and gameplay use low RAM, so the usual 16 KiB resident is unsafe. Preserve any regional Ultimate map payload at IP offsets 0x150 through 0x1B9 inclusive and the corresponding gameplay tables. A US DreamKey match describes the browser only. The [PAL package](pso/README.md) uses a temporary handoff and installs the driver into the gameplay image.
 
@@ -14,11 +18,13 @@ The modem builder inventories PC-relative P1/P2 references to the modem aperture
 
 An unknown referenced modem literal in a recognized launcher blocks export. A static pass cannot establish whether code uses computed addresses, P0 addresses, another bus interface, an unrecognized executable or a different path through the original driver. Keep emulator smoke checks separate from hardware results. The same hardware requirement applies to the legacy catalog and broadband routes even though their builders differ.
 
-## What is reusable
+## What can you reuse from another game?
 
-The host finds library code and its callers on a trusted local GDI. It emits one resident for that disc, with a directory of executable identities and writes. There are no product-ID branches in the resident. A developer can supply same-size edited executables in a directory. Each time the same original is loaded through a recognized handoff, the resident applies its edits again. The developer supplies the original relative filenames. The builder derives addresses and detects supported launch mechanisms.
+The builder on your PC looks for library code and the places that call it. It creates a small program that stays in memory during play. This program, called the resident, recognizes files by their contents and keeps a list of changes for each one. It doesn't need to know the game's product number.
 
-Three independent questions determine how far this gets.
+Give the builder your own GDI and a folder of edited files. Keep the original paths and file sizes. The builder works out the addresses. Each time the game loads an original file in a way the resident recognizes, the resident applies your changes again.
+
+Check three things before relying on this.
 
 1. Can the loader enter the first executable safely? The experiment requires a particular Katana startup sequence with the entry pointer at byte 44. P1 and a narrower standalone P0 modem layout are recognized.
 2. Can the current program hand the next file to the resident? GINSU, the Sega low-memory launcher and the DreamKey return path are separate mechanisms. A recognized browser file alone cannot establish how a game launches it.
@@ -26,7 +32,7 @@ Three independent questions determine how far this gets.
 
 ## Build a network trial
 
-Include the [Maple timing audit](../../tools/maple_audit/README.md) for every new game or revision. The trial builder writes a static screen beside the package. Follow it with paired Flycast runs, review of the game's DMA buffers and a console check. Record coverage separately for startup, network gameplay and browser transitions.
+Include the [Maple timing audit](../../tools/maple_audit/README.md) for every new game or revision. The trial builder saves a report beside the patch. Run the same test twice in Flycast, once with delayed replies. Review the buffers the game uses for controller transfers and repeat the test on a console. Record coverage separately for startup, network gameplay and browser transitions.
 
 For the [reviewed disc profiles](build_trial.py), use Python 3 and DreamSDK with the SH-4 compiler and binutils on PATH. From the repository root, run the following command with your original GDI and an output folder.
 

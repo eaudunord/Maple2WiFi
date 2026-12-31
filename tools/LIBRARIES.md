@@ -1,8 +1,12 @@
-# Library patch strategies
+# Can two games use the same patch code?
+
+Two games can share a network library but load it at different times. This survey tries the shared installer against your files so you can see where it recognizes the code. Pay particular attention to what the game loads when you leave a browser.
 
 ## Reproduce the survey
 
-Use a trusted local GDI manifest from the [compatibility scanner](COMPATIBILITY.md). Each entry needs `title`, `family`, `source` (the GDI path) and `modules` (a mapping of filenames to roles). An empty mapping selects the automatic checks below. Use matching generated driver.h and catalog.h from a [shared loader build](../BUILD.md). Run from the repository root, substituting the build directory and local inputs.
+1. Start with a local GDI list from the [compatibility scanner](COMPATIBILITY.md). Use a file you trust.
+2. Give each entry a `title`, `family`, `source` (path to the GDI) and `modules` (filenames and their roles). Leave `modules` as an empty mapping for the automatic checks below.
+3. Take `driver.h` and `catalog.h` from the same [shared loader build](../BUILD.md). Run these commands from the repository root with your own paths.
 
 ```sh
 cc -O2 -Igame/shared -Ibuild/shared tools/layout_probe.c -o build/layout_probe
@@ -14,7 +18,7 @@ Keep the report local. It includes small preimages from the supplied files. The 
 
 The Markdown table summarizes each disc. In JSON, katana.match 1 means the current library scanner accepted the module. Value 2 identifies the experimental cached-address variant. Both run the generated installer on a temporary copy and check readback. Value 0 rejects the module, even if some offsets are populated. Offsets are file-relative, timer and context are absolute, and simulated_crc describes the host copy. An overlay result records the existing Daytona detector's layout in build.py order. It does not prove that the boot program actually enters that module. A carrier result alone cannot authorize a browser patch.
 
-## First gameplay target
+## Which part of the game should you try first?
 
 Power Smash JP and JoJo's Bizarre Adventure use a cached DTE table with Close at Open + 330 and SetEvent at Open + 450. The G2 helper literal has two consumers 424 and 400 bytes earlier. The existing alias-based matcher expects another combination. The [experimental matcher](../game/shared/cached_probe.h) checks the code bodies, literal users, timer, Maple end-of-list call, context, identity and the same 3,988-byte slot. It rejects extra aligned modem ID literals. Daytona DAYNET has the shorter pair too, but additional readers and a different probe body. Preserve its separate overlay path until those users are traced.
 

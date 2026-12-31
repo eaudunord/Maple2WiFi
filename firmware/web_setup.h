@@ -15,7 +15,11 @@ static int setup_busy(void);
 #include "dual_boot.h"
 #include "stock_upload.h"
 #endif
+#ifdef M2W_PROFILE_HEADER
+#include "setup_packed.h"
+#else
 #include "setup_ui.h"
+#endif
 #include "service_upload.h"
 #include "service_copy.h"
 #include "settings_backup.h"
@@ -64,7 +68,9 @@ static err_t web_recv(void *arg,struct tcp_pcb *pcb,struct pbuf *p,err_t err){
     if(!kind && c->used<sizeof c->data-1)return ERR_OK;
     if(kind==1 || kind==5 || kind==6 || kind==7){
         const char *asset=kind==1?setup_html:kind==5?setup_js:kind==7?setup_trust:setup_extra;
-        if(tcp_write(pcb,asset,strlen(asset),TCP_WRITE_FLAG_COPY)!=ERR_OK)return web_close(c,1);
+        size_t length=kind==1?sizeof setup_html:kind==5?sizeof setup_js:
+                      kind==7?sizeof setup_trust:sizeof setup_extra;
+        if(tcp_write(pcb,asset,length-1,TCP_WRITE_FLAG_COPY)!=ERR_OK)return web_close(c,1);
         tcp_output(pcb);
         return web_close(c,0);
     }

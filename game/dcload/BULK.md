@@ -1,6 +1,16 @@
-# Negotiating Maple payload size
+# Choose how many bytes to send over Maple
 
-Use m2w_bulk.h in applications that own the Maple queue. The API is header-only and does not select a polling rate. Keep each m2w_link in static or heap storage. Its request buffer is 255 words. A bus callback performs one scheduled exchange on port D, unit 0, command 0x80. Pass the supplied host-order words unchanged to the Dreamcast Maple controller. Return the complete response starting at its header, in host word order, or NULL on timeout. Keep that memory valid until the next call. See bulk-test.c for an example with the dcload bus driver.
+For dcload-ip, open **Advanced > Maple bulk transfers**. Start with 1,012 bytes. If you change the number, the page estimates the rate at 60 transfers per second. An actual upload also depends on how often the Dreamcast asks for data and how quickly the PC sends it.
+
+![A 1,012-byte transfer gives an estimated 59.3 KiB per second at 60 Hz](../../docs/images/transfers.png)
+
+## Request a size from your own program
+
+For a new KallistiOS game, start with the [SDK](../../sdk/README.md). If your program already controls the Maple queue, include [m2w_bulk.h](../../sdk/include/m2w_bulk.h). The dcload header includes the same code. Your program controls the polling rate.
+
+1. Keep `m2w_link` in static storage or on the heap. Its request buffer takes 255 words.
+2. Supply a function that makes one exchange on port D, unit 0, command `0x80`. Pass the request words to the Maple controller in host order without changing them.
+3. Return the entire response in host order, including the header, or `NULL` on timeout. Keep the buffer valid until the next call. See `bulk-test.c` for a working example.
 
 ```c
 #include "m2w_bulk.h"

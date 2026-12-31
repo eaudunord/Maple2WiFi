@@ -1,24 +1,28 @@
-# Authoring hooks and reloadable patches
+# Choose a way to patch a game
+
+Start by checking whether the game loads another program. A change to the first program can disappear when you enter the browser or return to the game. A **hook** lets your code run at a particular point, such as when the game finishes loading a file. The part that stays in memory is called the **resident**.
 
 ## What works today
 
 | Goal | Author input | What runs on Dreamcast |
 | --- | --- | --- |
-| Change bytes in the initial executable once | Original and edited GDIs in Universal Dreamcast Patcher | MWP1 writes during launch. No resident. |
+| Change bytes in the initial executable once | Original and edited GDIs in Universal Dreamcast Patcher | MWP1 applies the edits at launch. No extra code stays in memory. |
 | Reapply edits in known executable transitions | Original GDI and a folder of same-size edited executables | MRL1 with a generated module table and reload hooks |
 | Install custom behavior after a compatible startup | Native SH-4 resident, linked with its hooks and data | MRL1 with the same fixed launch contract |
 | Change the launch contract itself | Requires new loader support or a separately validated bootstrap | No general placement or startup instruction format yet |
 
-For GUI export see [PACKAGES.md](PACKAGES.md). For the second row, mirror original disc paths under `edits/` and include only changed files. Run from the repository root with the [build tools](RELOAD.md) installed.
+For a one-time change, follow the [export guide](PACKAGES.md). If the game reloads a file, put your edited copy under `edits/` using the same folders and filename as the disc. Leave unchanged files out. Install the [build tools](RELOAD.md) and run this from the repository root.
 
 ```text
 python game/runtime/reload.py game.gdi --inspect
 python game/runtime/reload.py game.gdi trial.m2w --files edits --label "Translation trial" --manifest trial.json
 ```
 
-The JSON is a private build report. It can contain local paths and original bytes. Editing it has no effect on the bundle. A static match identifies a candidate. Test the actual menu route, browser exit and second launch. A game that streams a font, decompresses a script or loads an archive through an unobserved reader can replace data without triggering this resident.
+Keep `trial.json` private. The report can include local paths and bytes from the original game. Editing the report won't change the patch.
 
-## Current contract for native authors
+Test the route a player takes. Open the browser from the menu, leave it and start it again. A game may load a font, unpack a script or read an archive in a way the resident never sees. If that replaces your changes, a match in the report won't catch it.
+
+## What the loader expects from your code
 
 The [loader](../shared/package.h) accepts one package per launch. The 128-byte header uses little-endian integers. End offsets below are exclusive.
 

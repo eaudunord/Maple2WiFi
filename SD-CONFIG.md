@@ -8,6 +8,8 @@ While disconnected from online play, hold the front button for **three seconds**
 
 Select a network profile. Pick an empty one to keep your current network. Choose **Search for networks**, select a network, choose **Next**, enter its password and choose **Finish**. You can store up to four networks. The selected one is used at startup.
 
+![The first profile is in use. Select a different profile to keep this one.](docs/images/wifi.png)
+
 If you can't reach the old network, hold the front button for **ten seconds**. This temporarily starts first-time setup and keeps your saved networks. If Ethernet is connected, unplug it first to use the temporary Wi-Fi network.
 
 **Save and restart** saves changes from both pages. **Exit without saving** discards them. Tap the front button to close setup without saving. Setup also closes after five minutes or when the loader or a network session starts. You can reopen it after disconnecting.
@@ -16,7 +18,11 @@ The screen shows the game title, connection type and upload and download speeds 
 
 ## DCNet for modem and broadband games
 
-Enable DCNet **before launching the game from openMenu**. Double-tap the front button while offline. When **Use DCNet?** or **Use normal routing?** appears, start holding the button within five seconds. Keep holding for three seconds while the screen counts down. Release early to cancel. The screen shows discovery, three rounds of latency tests and the selected region. Wait for **Ready**. If you launch early, the adapter uses the best reply so far or the default server.
+Switch modes **before launching the game**.
+
+1. While offline, double-tap the front button. Look for **Use DCNet?** or **Use normal routing?**
+2. Within five seconds, press the button again and hold it for the three-second countdown. Release early to cancel.
+3. Wait for **Ready**. The adapter tries each region three times to find the quickest server. If you launch early, it uses the best reply so far or the default server.
 
 Choose DHCP and automatic DNS in broadband games where available. DCNet handles the game's network, including address assignment and DNS. The Pico skips local game redirects, port forwarding, VPN routing and DCNow reporting for this session. DCNet receives your game traffic over an unencrypted connection. Use dedicated game credentials.
 
@@ -49,9 +55,15 @@ The driver recognizes ASIX AX88772 variants and AX88179. The USB identifiers are
 | Open settings, receive logs or serve patches | The adapter address shown on the screen |
 | Forward a port for a game | The Dreamcast address under **Dreamcast Settings**, usually ending in .98 |
 
+![Dreamcast Settings shows the address to use for game ports, here 192.168.1.98](docs/images/address.png)
+
 Start with **DHCP**. Your router gives the adapter an address automatically. Keep the Dreamcast address free for games. If another device already uses it, choose a free address under **Static IP / manual port forwarding**. Keep it outside the range your router assigns automatically. Saving tests the address and router connection.
 
-Under **Advanced > Game compatibility**, leave **GameSpy connection fix** enabled unless you are troubleshooting. Some routers reject the way older games open a connection. The fix removes the extra push flag from those requests for modem and broadband games. It applies to the selected network profile. In the legacy SD import format, `gamespy_fix=0` disables it and `gamespy_fix=1` enables it. Existing profiles default to enabled.
+### Trouble connecting to a lobby?
+
+Under **Advanced > Game compatibility**, leave **GameSpy connection fix** enabled unless you are troubleshooting. Some routers reject the way older games open a connection. The fix removes the extra push flag from those requests for modem and broadband games. It applies to the selected network profile.
+
+### Hosting a game
 
 Select **DHCP + UPnP** if you want the adapter to request temporary forwards for the game you launch. The router must allow the adapter to request ports for the Dreamcast address. If you see a conflict or your router refuses, check its existing rules. For manual forwarding, use the **Dreamcast address**. Keep the adapter's settings and patch server private.
 
@@ -73,7 +85,13 @@ Games using the broadband adapter normally keep their own static address or DNS 
 
 ## Where settings are saved
 
-The firmware always uses internal settings. Use **Advanced > Backup and restore** to import existing SD profiles or restore an encrypted backup from this Pico. See the [hardware guide](SETTINGS-TEST.md). Earlier public builds can give card settings priority. Power off before inserting or removing it.
+Swapping cards won't change your network. The Pico keeps your settings in its own memory.
+
+- **Back up to SD card** saves a copy of your last saved settings to `M2W/SETTINGS.BIN`. Save and restart first if you've made changes.
+- **Restore from SD card** loads that backup on the same Pico. Another Pico can't read it.
+![Backup and restore with a card inserted and no backup available yet](docs/images/backups.png)
+
+Power off before changing cards. See [how to test a backup](SETTINGS-TEST.md#other-hardware-checks).
 
 Use setup only on a trusted network. The browser connection uses HTTP. Keep the card, backups and logs private. Dreamcast Now sharing is optional. Leave it off if you don't want to send presence information.
 
@@ -83,9 +101,12 @@ Enable sharing under **Advanced > Dreamcast Now**. Your name, game and online st
 
 With sharing enabled, the Pico starts synchronizing its clock when the network comes up. Sharing starts after game traffic and stays off during DCNet sessions. See [Dreamcast Now diagnostics](SERVER.md#dreamcast-now-diagnostics) for the events to check.
 
-The Maple2WiFi heading uses an embedded subset of [Odibee Sans](OdibeeSans-OFL.txt) under the SIL Open Font License.
+## Where the adapter looks for patches
 
+Open **Advanced > Patch sources and updates**. The Pico checks priority 1 first and stops at the first usable patch. In this example it tries GitHub before the SD card.
 
-## Game patch source
+![GitHub at priority 1 and the SD card at priority 2](docs/images/sources.png)
 
-In Advanced, SD card is a permanent entry for /M2W/. It defaults to enabled after existing network sources, including when migrating older settings. Change its priority to prefer local files. A missing card, missing file or invalid package header lets the search continue. Disabling it prevents patch reads, including offline. It does not disable backups, logging or manual game loader installs. Firmware checks use the network entries only.
+To try your own copy first, give **SD card** priority 1. The Pico looks in `/M2W/`. If the card or file is missing or the patch header is invalid, it tries the next source. The default order puts the card last by default.
+
+Clear **Enable** to skip card patches even when offline. You can still use the card for backups, logs and manual loader installs. Firmware checks only use online sources. Choose **Save and restart** when you're done.

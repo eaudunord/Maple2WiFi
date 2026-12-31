@@ -1,10 +1,16 @@
-# Community patch sources
+# Document the patches you publish
 
-To publish finished .m2w packages, follow [Add a source or publish your own](RELEASE-POLICY.md). Keep the audit records described here with the release.
+If you already have a folder of `.m2w` files and want people to download them, [set up a source](RELEASE-POLICY.md). This guide covers the notes that go with each patch. Start with the game release, the files you change and the memory your code keeps while the game runs.
 
-For direct Pico downloads, see the [signed channel](FEED-TEST.md) and [HTTP export](SERVER.md). The official [index.json](index.json) includes every hosted package. The separate [audit manifest](manifest.json) lists packages with complete metadata in the format below. Unknown hook sizes in the full catalog remain null.
+Three files have similar names but different jobs.
 
-One source is a URL ending in `manifest.json`. It lists games and download locations. Each package has a separate human-readable details file. A player can look up one game without downloading the entire collection of notes and memory maps. Existing `.m2w` files work unchanged.
+| File | Who uses it |
+|---|---|
+| `source.json` at the published address | The setup page reads the publisher's name and what they offer. Players can enter the folder URL. |
+| [index.json](index.json) | Anyone looking for a full list of hosted packages. A blank or `null` hook size means we don't know it yet. |
+| [manifest.json](manifest.json) | Reviewers looking for patches with complete records. Follow a game's `report` link to read it or `details` to get the JSON. |
+
+At launch the Pico requests a signed file for the game directly. It doesn't download the whole list. See [how the official source works](FEED-TEST.md) and [how to host the files](SERVER.md).
 
 ## Try a complete example
 
@@ -103,7 +109,9 @@ For GitHub use an HTTPS URL such as `https://raw.githubusercontent.com/OWNER/REP
 
 The PC downloads the complete feed on first sync. Later syncs reuse unchanged files and reject stale generations, conflicting release hashes and unmarked downgrades. The cache pointer changes only after verification. Stage a fresh directory to adopt a new selection. HTTP is restricted to loopback. Redirects are refused.
 
-History lives in the local cache. A fresh cache cannot detect an old first snapshot. The standard Pico receives GET3 package bytes and cannot see release or rollback fields. SD and offline cache fallback can still differ from the selected package. Check the session build in the logs.
+Keep your cache between runs. On the first download, the PC has no previous copy to compare against. It can't tell if someone handed you an old snapshot.
+
+These checks apply to the PC tool. The older GET3 transfer carries only the package bytes. The current Pico uses signed downloads, and your SD card can have a different build. [Check the session log](SERVER.md#check-the-active-package) to see what actually ran.
 
 ## Author fields
 
@@ -187,7 +195,7 @@ The exact game key is SHA-256 of the full 32 KiB IP.BIN followed by the complete
 
 The same burned loader disc must continue to work as games are added. After the disc swap, the loader reads the mounted disc directly. An openMenu launch must work with VMU Game ID transmission disabled. Neither path may require an openMenu database, Card Manager, a PC or an internet connection during launch once the required records and packages are on the Pico.
 
-The current loader requests a small whitelist from the Pico and looks up packages using the combined boot digest. It also contains a built-in whitelist and title-specific checks. The following lookup is the design for the next format.
+The current loader requests a small whitelist from the Pico and looks up packages using the combined boot digest. It also contains a built-in whitelist and title-specific checks. The next four steps describe a proposed replacement. They aren't part of Loader 5.
 
 1. Send raw product number, revision, region, disc number, release date and boot filename from the mounted disc to the Pico. Treat any menu ID as an optional hint.
 2. Resolve aliases and candidate releases in the Pico's locally stored catalog. Return only the relevant records over Maple, including the required files, sizes, hashes, layout constraints and package digest. Bind the response to one catalog generation for the entire launch.
@@ -196,9 +204,11 @@ The current loader requests a small whitelist from the Pico and looks up package
 
 The acceptance test is to launch a game with a standalone CD-R, add a previously unknown game through a Pico update, disconnect the update source and launch the second game using that same CD-R. Repeat through openMenu with VMU Game ID off. Check a shared boot executable with an incompatible secondary file and confirm the loader refuses it.
 
-## Proposed player experience
+## Choosing between versions of the same patch
 
-Add **Patch sources** to the Pico setup page. Let users enable, disable, reorder or remove any source, including the official one. Show a local name, host, last successful refresh and error for each. Keep local SD and paired-server behavior unchanged until the player opts into online sources.
+Today the Pico uses the first matching patch in priority order. You can disable or move the official source. The SD card also has its own place in that order.
+
+The following ideas for choosing individual versions are **proposals**. The current menu doesn't offer these choices.
 
 1. Match the full disc identity. Prefer a saved game choice bound to a locally configured source and variant. If that choice disappears or is disabled, ask the player to choose again.
 2. Otherwise use the first enabled source with a match. If it has multiple variants, show the alternatives. Offer **Choose another source** for a one-game override. Never combine packages or compare version numbers across maintainers.
@@ -211,7 +221,6 @@ The publisher's `resolve()` helper demonstrates priority and variant selection u
 
 The Pico looks up signed objects directly by full disc digest. Publisher audit manifests remain available independently for PC validation. A new custom source defaults to patch trust only. See [independent releases](RELEASE-POLICY.md) for per-component trust and tested combinations.
 
-
 ## Optional connection label for Loader 4 and later
 
-For MRL1 and MWP1, use an ASCII label of at most 43 bytes followed by a NUL in bytes 80 through 123. Write ASCII C1B for BBA emulation or C1M for modem emulation at offsets 124 through 126. Keep byte 127 zero. Set this before hashing and signing the package. The field describes the primary connection for display only. It never changes the driver. Existing Beta 5 packages retain their original signatures and use an exact package digest lookup on the Pico. Other unmarked packages show Unspecified.
+For MRL1 and MWP1, use an ASCII label of at most 43 bytes followed by a NUL in bytes 80 through 123. Write ASCII C1B for BBA emulation or C1M for modem emulation at offsets 124 through 126. Keep byte 127 zero. Set this before hashing and signing the package. The field describes the primary connection for display only. It never changes the driver. The Pico recognizes specific unmarked packages by their exact digest. Other unmarked packages show Unspecified.

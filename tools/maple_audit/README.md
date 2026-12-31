@@ -1,6 +1,8 @@
 # Maple timing audit
 
-Run this for each new game, disc revision, reloadable network executable and change to transfer sizes or scheduling. Keep the results with the build under test. Treat incomplete coverage as open work. A clean startup alone does not qualify a game for release.
+A game can boot and connect normally but miss button presses when the network gets busy. Check how long it waits for the controller bus. Compare a normal run with one where replies arrive late, then try the same actions on a Dreamcast.
+
+Repeat this for each new game, disc revision and network program the game loads, and whenever you change transfer sizes or timing. Save the results with the build. List anything you couldn't test so the next person knows where to pick up.
 
 ## 1. Screen the disc
 
@@ -51,7 +53,7 @@ Open `Timing.html` and expand a title. Review `Timing.json` for the per-window c
 
 If startup pauses or changes modules, repeat both runs with `--warm 135` or another appropriate starting point. Use `--target Example` for a single game. Supply the second directory to the report with `--repeat`. For gameplay, repeat with matching inputs and a longer stable window. Confirm every delay was actually exercised. Intro, browser and gameplay drivers can differ.
 
-## 3. Qualify the patch
+## 3. Check the patch on hardware
 
 - Verify list allocation and reply buffer ownership from the exact driver. Account for payload, padding, descriptor words, telemetry and retries. Check one word short, exactly enough space and a full list. A rejected insertion must leave the stock end marker intact.
 - Check the worst case in both directions and the ordinary small-packet case. Check for missed polls, frame pacing, controller response, VMU display updates, audio and connection stability. Compare with stock at the same point.

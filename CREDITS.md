@@ -4,7 +4,7 @@
 
 The project owner directed development and tested games on original hardware. ChatGPT 6.3 Astra generated most of the code and documentation.
 
-## References and dependencies
+## Hardware, software and design references
 
 - [Pico2Maple](https://github.com/cluoma/Pico2Maple-fw) by cluoma documents compatible hardware wiring. Maple2WiFi is an independent firmware implementation.
 - [BlueRetro](https://github.com/darthcloud/BlueRetro) by Jacques Gagnon provided a reference for Maple framing and timing.
@@ -20,7 +20,9 @@ The project owner directed development and tested games on original hardware. Ch
 
 This is an unofficial experiment. Third-party projects and game assets remain subject to their respective licenses and rights. No proprietary game executable, BIOS, SDK checkout or original adapter firmware is distributed here.
 
-## Bundled firmware notices
+The web setup page uses a subset of [Odibee Sans](OdibeeSans-OFL.txt) under the SIL Open Font License.
+
+## Licenses for software included in the firmware
 
 Keep the following notices with the Maple2WiFi installer and derived firmware. The CYW43 driver uses the Raspberry Pi device license.
 

@@ -1,26 +1,31 @@
 # Dreamcast loader updates
 
-The retail CD-R and openMenu each start a small bootstrap (stage 1) with a working loader (stage 2) embedded in it. The bootstrap asks the Pico in port D for a newer copy at each launch. It runs the selected copy in Dreamcast RAM before the disc swap or game identification. The Pico can serve it offline. No loader code needs to stay resident in the game.
+Check the top right of the TV screen. It shows how you started the game and which loader is running. The **Patch source** line tells you where the game patch came from. Those are separate choices. Here the loader started from openMenu and the patch came from the adapter's card.
+
+![Loader 5 in openMenu with More info selected and SD card as the patch source](docs/images/more.png)
 
 ## Loader 5 game images
 
-The current game disc and openMenu dcload builds bundle Loader 5. An equal or older Pico copy is ignored. Holding B still allows patches with this release. Older images bundling Loader 4 need a stored Loader 5 for patches. The bootstrap shows Maple2WiFi and Loading... while it checks for a newer release. Hold B for the bundled copy. The loader header identifies the launch mode and actual version. See the [build and controller instructions](game/dcload/README.md).
+Both the CD-R and openMenu include Loader 5. While you see **Loading...**, a small program on the disc or menu asks the adapter in port D for a newer loader. It can do this offline. The Dreamcast runs the chosen copy in memory before it checks the game. The loader itself doesn't need to stay in memory during play.
 
-## Earlier Loader 1 to Loader 2 update test
+| What you have | What to expect |
+|---|---|
+| The same version on the Pico and boot image | The Dreamcast uses the built-in copy. |
+| A newer compatible copy on the Pico | The Dreamcast downloads it from the adapter each time. |
 
-1. Back up your SD card and settings. Install the supplied Maple2WiFi.uf2 on a Pico 2 W using paired OTA or the existing USB installer. USB installation resets boot selection. This test uses firmware build 3. Keep a recovery UF2 handy.
-2. Burn Maple2WiFi-Bootstrap.cdi as a disc image, or copy M2W.BIN to Card Manager's tools/openMenu directory and regenerate the menu. Older single-stage discs and menus need this one-time replacement. Use controller A and adapter D.
-3. Before installing the update, check for **Loader 1**. On CD-R, keep the boot disc inserted until the loader asks for the original game and the drive stops.
-4. With the adapter powered down, copy M2W/LOADER.BIN from the kit to the same path on its SD card. Power up, open setup with the front button and sign in using the displayed PIN. With the adapter idle select **Advanced → Dreamcast loader → Install from SD**. Confirm, keep power connected and watch the OLED for the result and restart. This can evict local cached patches. SD installation is explicit. The file can be removed after installation.
-5. Boot the same disc or menu again. Expect transfer progress and **Loader 2**. Hold **B** on controller A from startup to force **Loader 1** for one launch. Release B before continuing. Both releases use the same game support in this test. A loader update by itself adds no game packages.
+If a new loader won't start, reset and hold **B** on the controller in port A from startup. Release it when you see the bundled version. This works for one launch. A bundled version below the firmware's minimum can start but won't get patches.
 
-No GitHub loader publication is required for the SD test. The existing GitHub firmware and patch feed has its own generation. A newer local firmware can still fetch its patches while declining an older firmware without a rollback instruction.
+### How to check a loader update
+
+Start the same game before and after installing a newer copy on the Pico. Check the version on the TV both times, then repeat while holding **B**. The third launch should show the original version. The disc and menu include Loader 5. To try this, install a version above 5. Installing a loader doesn't add games.
 
 ## Update policy
 
 Open Advanced on the LAN and select **Check for game loader updates**. Check the minimum firmware shown for each offer and apply the desired loader. Restart after installation. See [source setup and SD installation](SETTINGS-TEST.md).
 
 The Pico verifies the descriptor with the official or [publisher approved for game loaders](RELEASE-POLICY.md) and checks the packed SHA-256 before committing. It verifies the cached copy again on boot. The Dreamcast trusts the physical adapter for authenticity and checks both hashes itself. Only use a trusted adapter. Missing, incompatible, equal or older releases use the embedded copy. Transfer errors, invalid lengths, hash or decompression errors and a 60-second data timeout also select the embedded copy. A loader that fails after taking control requires a reset and the B override.
+
+### Where the Pico keeps the files
 
 An independent loader uses up to 44 sectors of the patch cache, each with 256 bytes of ownership information and 3,840 data bytes. Its first sector commits last. An interrupted independent replacement can lose the previous cached copy. Factory reset clears these independent records.
 
@@ -30,7 +35,7 @@ Keep LD01, LD02 and the embedded recovery path stable for pressed or burned disc
 
 ## Publishing stage 2
 
-Use the [KOS build](BUILD.md) with a separate build directory and `-DM2W_STAGE_RELEASE=2` for release 2. Build the shared target and then the bootstrap target to produce STAGE2.BIN. Both launch modes use the same stage 2. Publish this raw image through the signing tool. Keep M2W.BIN for new discs or menus.
+The small startup program is stage 1. The updatable game loader is stage 2. Both boot methods use the same `STAGE2.BIN`. Follow the [KOS build instructions](BUILD.md) in a separate build directory. Set `M2W_STAGE_RELEASE` to the version you intend to publish. Build the shared target, then the bootstrap. Sign the raw `STAGE2.BIN`. Keep `M2W.BIN` for new menus or discs.
 
 For community releases use the [single publishing command](RELEASE-POLICY.md). These low-level instructions cover legacy loaders. Install Python packages cryptography and lz4. Use a passphrase-protected P-256 PEM key corresponding to the firmware's public key. Keep the private key outside the repository. Example for a new output directory
 

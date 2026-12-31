@@ -1,6 +1,8 @@
 # Switch between Maple2WiFi and Pico2Maple
 
-This is optional. The adapter starts Maple2WiFi by default. Enable switching if you also want to use the original Pico2Maple features. Only one runs at a time.
+If you use the adapter for both online games and the original Pico2Maple features, you can keep both installed. Hold the front button at power-on to switch between them. Leave this setting off if you only use Maple2WiFi.
+
+![Dual boot before the original Pico2Maple firmware has been uploaded](docs/images/dual.png)
 
 ## Set it up
 
@@ -13,6 +15,8 @@ This is optional. The adapter starts Maple2WiFi by default. Enable switching if 
 ## Switch modes
 
 Hold the front button while powering on, then release it after about one second. The adapter switches modes and remembers your choice. Repeat to switch back.
+
+For a single start in Maple2WiFi, hold the button for **six seconds** at power-on.
 
 To always start Maple2WiFi, switch back to it, open **Advanced**, clear the checkbox and save. This leaves the original firmware installed.
 

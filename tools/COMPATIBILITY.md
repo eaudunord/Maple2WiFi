@@ -1,10 +1,10 @@
 # Dreamcast compatibility scanner
 
-Every module also receives a [Maple timing screen](maple_audit/README.md). Expand the module and look for `dma_audit`. Review potential wait loops, interrupt masking and extra submission paths before extending DMA lists. The linked procedure covers the paired Flycast and hardware checks for new games.
+Use this tool to see whether a game shares modem or controller code with the US release of Quake III Arena v0.800. It reads your files without changing them. You'll need your own copy of the reference game and Python 3.9 or later.
 
-For secondary executables, browser returns and a dry run of the actual shared installer, see [Library patch strategies](LIBRARIES.md).
+A match gives you a place to start looking. To check what happens when the game opens a browser or loads a second program, [try the installer without writing a patch](LIBRARIES.md).
 
-This read-only survey compares modules to the US Quake III Arena v0.800 modem and Maple routines. Supply your own original reference. The tool includes no game bytes. Python 3.9 or later is sufficient.
+## Scan your game
 
 From the repository root, scan a disc or a set of extracted executables. Replace the example file names with your own. On Windows use `py -3` instead of `python3`.
 
@@ -38,6 +38,8 @@ Open `index.html` in a browser. Expand each module for details. CSV and JSON rep
 ```
 
 ## Reading the results
+
+Expand a module and look for `dma_audit`. Check whether the game waits in a loop, turns off interrupts or starts another controller transfer. Do this before adding work to its DMA list. The [timing guide](maple_audit/README.md) explains how to repeat the check in Flycast and on hardware.
 
 The scanner checks exact even-aligned prefixes of 110, 46, 32 and 68 bytes for Open, Close, SetEvent and Maple finalization, plus a 3,988-byte modem block. It counts up to 32 matches per signature. It searches for a unique aligned contiguous pointer triplet using the two known image bases 0x8c010000 and 0x0c010000. Layout compares the offsets of the three Maple pointer literals relative to the routine against the two existing drivers. It does not infer a safe call site. G2 and SCIF literal counts are secondary clues only.
 

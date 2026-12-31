@@ -47,12 +47,23 @@ def verify_loader(data):
     require(data[:8] == b'M2WLD001' and sha256(data[192:]).digest() == data[32:64], 'Loader payload')
 
 
+# Include only the documentation images we intend to distribute.
+GUIDE_IMAGES = tuple('docs/images/' + name + '.png' for name in (
+    'address', 'backups', 'dual', 'launch', 'logs', 'more', 'networks',
+    'sources', 'swap', 'transfers', 'trust', 'updates', 'wifi'))
+
+
 def sources(boot):
     origin = boot/'source.zip'
     require(sha256(origin.read_bytes()).hexdigest() == BOOT_SOURCE, 'Unexpected source snapshot')
     result = io.BytesIO()
     with ZipFile(origin) as old, ZipFile(result, 'w', ZIP_DEFLATED) as z:
         names = set(old.namelist())
+        names.update(GUIDE_IMAGES)
+        names.update(["tests/test_native.c", "tests/test_kos_peer.c", "sdk/Makefile", "sdk/README.md"])
+        for sub in ("include","examples","kos"):
+            names.update(p.relative_to(ROOT).as_posix() for p in (ROOT/"sdk"/sub).iterdir()
+                         if p.suffix in (".c",".h",".py"))
         names.update('firmware/' + name + '.h' for name in
                      ['sd_log', 'settings_backup', 'setup_extra', 'setup_trust', 'sources', 'wifi_wizard', 'feed_http', 'feed_response', 'release_policy'])
         names.update(['firmware/package_connection.h', 'tests/settings_card.h', 'tests/test_repository.c', 'tests/test_patch_http.py',
@@ -105,13 +116,18 @@ def assemble(boot, firmware, timing_file, dest):
         for name in (row['report'], row['details'], 'packages/'+row['sha256']+'.m2w'):
             put(name,(ROOT/name).read_bytes())
     put('game/shared/Rajdhani-OFL.txt', (ROOT/'game/shared/Rajdhani-OFL.txt').read_bytes())
+    for name in GUIDE_IMAGES:
+        put(name, (ROOT/name).read_bytes())
     put('START-HERE.md', (ROOT/'BETA.md').read_bytes())
     for name in ('LICENSE', 'CREDITS.md', 'OdibeeSans-OFL.txt', 'firmware/vendor/dc-picolink/LICENSE'):
         put(name, (ROOT/name).read_bytes())
     for p in (ROOT/'firmware/notices').glob('*.txt'):
         put('notices/'+p.name, p.read_bytes())
     for name in ('debug_server.py', 'patch_http.py', 'release_policy.py', 'tools/patch_manifest.py', 'SETTINGS-TEST.md', 'RELEASE-POLICY.md', 'PATCH-SOURCES.md', 'SERVER.md'):
-        put('Server/'+name, (ROOT/name).read_bytes())
+        data = (ROOT/name).read_bytes()
+        if name.endswith('.md'):
+            data = data.replace(b'](docs/images/', b'](../docs/images/')
+        put('Server/'+name, data)
 
     audits.verify(ROOT)
     audited = {r['sha256']:r for r in audits.read_json(ROOT/'manifest.json')['patches']}
@@ -122,9 +138,9 @@ def assemble(boot, firmware, timing_file, dest):
     timing = json.loads(timing_file.read_bytes())
     require(set(timing) == {Path(r['source']).stem for r in rows}, 'Timing screen set changed')
     report = ['# 0.9.0-beta.2 game patches', '',
-              'The static Maple screen checks the stock disc and boot file. Flags are leads for testing.',
-              'See TIMING.json for module hashes and candidate locations. Emulator and console coverage remain separate.', '',
-              'Hook addresses use cached RAM and an exclusive end. Unknown means evidence is incomplete.',
+              'Find your game and version, then use the SD file and connection shown on that row.',
+              'The timing checks below flag code worth testing. They do not tell us how the game plays on a console. See TIMING.json for details.', '',
+              'The permanent hook stays in memory while you play. The last address in each range is the first byte outside it. Unknown means we still need to check.',
               'SHA-256 values identify package files. Full disc hashes and sizes are in PATCHES.json.', '',
               '| Game | Connection | SD file | Permanent hook | Hook bytes | Peak resident bytes | Package SHA-256 |',
               '|---|---|---|---|---|---|---|']

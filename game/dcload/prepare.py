@@ -22,7 +22,8 @@ def prepare(upstream, out, passthrough=False):
         z.extractall(out)
     (out / ".m2w-export").write_text(REV)
     dc = out / "target-src/dcload"
-    for name in ("maple_net.c", "transfer.h", "m2w_bulk.h"):
+    shutil.copyfile(ROOT / "sdk/include/m2w_bulk.h", dc / "m2w_bulk.h")
+    for name in ("maple_net.c", "transfer.h"):
         shutil.copyfile(HERE / name, dc / name)
     for name in ("digest.h", "loader_unpack.h"):
         shutil.copyfile(ROOT / "game/shared" / name, dc / name)

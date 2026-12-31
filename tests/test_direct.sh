@@ -13,6 +13,8 @@ if [[ "${SANITIZE:-0}" == 1 ]]; then
 fi
 gcc "${flags[@]}" -I firmware tests/test_bulk.c -o "$out/bulk"
 "$out/bulk"
+gcc "${flags[@]}" -I firmware tests/test_native.c -o "$out/native"
+"$out/native"
 gcc "${flags[@]}" -DSYS_LIGHTWEIGHT_PROT=0 -DMAPLE_DIRECT -DTEST_VJ -Wl,--wrap=ip4_input -I firmware -I "$src/include" -I "$lw/contrib/ports/unix/port/include" \
   tests/test_direct.c "$src"/core/*.c "$src"/core/ipv4/*.c "$src"/netif/ethernet.c "$src"/netif/ppp/*.c \
   -o "$out/test"

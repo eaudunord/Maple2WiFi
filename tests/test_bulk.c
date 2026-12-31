@@ -153,4 +153,5 @@ static void packet_counts(void){
 int main(void){
     config();sweep();policies();packet_counts();
     puts("222 sizes, full duplex, tails, cached retries, wrap, policy and legacy isolation passed");
+    return 0;
 }

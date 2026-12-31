@@ -5,6 +5,11 @@
 #include "ipfilter_model.h"
 #ifndef VPN_TEST
 static unsigned profile_count;
+#ifdef M2W_PROFILE_HEADER
+#include M2W_PROFILE_HEADER
+static bool use_operator_profiles;
+_Static_assert(LWIP_ARRAYSIZE(vpn_profiles)>0,"No operator profiles");
+#endif
 static int sd_parse_vpn(unsigned index,ovpn_conf_t *conf);
 #else
 #include "vpn_profiles.h"
@@ -188,7 +193,14 @@ static void vpn_poll(struct netif *sta,bool online_now){
         if(vpn.waiting && (int32_t)(now-vpn.retry)<0)return;
         vpn.waiting=false;vpn.busy=true;vpn.started=now;
 #ifndef VPN_TEST
-        if(sd_parse_vpn(vpn.index,&vpn.config)){vpn_down(now,2);return;}
+#ifdef M2W_PROFILE_HEADER
+        int failed=use_operator_profiles ?
+            ovpn_conf_parse(vpn_profiles[vpn.index],&vpn.config) :
+            sd_parse_vpn(vpn.index,&vpn.config);
+#else
+        int failed=sd_parse_vpn(vpn.index,&vpn.config);
+#endif
+        if(failed){vpn_down(now,2);return;}
 #else
         if(ovpn_conf_parse(vpn_profiles[vpn.index],&vpn.config)){vpn_down(now,2);return;}
 #endif

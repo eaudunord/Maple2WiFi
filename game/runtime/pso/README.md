@@ -1,8 +1,8 @@
 # Phantasy Star Online Ver. 2
 
-The [game list](../../../patches/packages/README.md) includes separate broadband packages for PAL v1.000, US v1.004 and Japanese v1.014 gameplay. All three leave the browser, network setup utility, map data and account checks unchanged.
+Pick the [broadband patch](../../../patches/packages/README.md) for your copy of Ver. 2. PAL v1.000, US v1.004 and Japanese v1.014 each need their own file. The patch covers gameplay. It leaves the browser, network setup, maps and account checks alone.
 
-Use the [network trial builder](../RELOAD.md#build-a-network-trial) for automatic region selection. Alternatively pass `--region US` or `--region JP` to `build_pal.py` in an empty build directory. The example and test addresses below are for PAL.
+The [trial builder](../RELOAD.md#build-a-network-trial) can pick the region for you. If you're building by hand, start in an empty folder. The commands and memory addresses below are for PAL. For the other releases, pass `--region US` or `--region JP` to `build_pal.py`.
 
 ## Build and reproduce
 

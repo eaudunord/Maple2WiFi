@@ -2,10 +2,26 @@ cmake_minimum_required(VERSION 3.16)
 set(PICO_BOARD pico2_w)
 include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 project(maple_net C CXX ASM)
-# Single Pico2Maple image. Network and VPN profiles are provisioned at runtime.
+# Ordinary builds use only profiles supplied at runtime.
 set(PICO_MBEDTLS_CONFIG_FILE "vpn_tls.h")
 pico_sdk_init()
 add_executable(maple_net main.c vendor/dc-picolink/ovpn.c)
+set(M2W_PROFILE_HEADER "" CACHE FILEPATH "Optional operator-approved VPN profile header")
+if(M2W_PROFILE_HEADER)
+    if(NOT EXISTS "${M2W_PROFILE_HEADER}")
+        message(FATAL_ERROR "Missing VPN profile header")
+    endif()
+    target_compile_definitions(maple_net PRIVATE M2W_PROFILE_HEADER="${M2W_PROFILE_HEADER}")
+    target_compile_options(maple_net PRIVATE -flto -Oz)
+    # Preserve SDK entry points referenced through linker aliases.
+    target_link_options(maple_net PRIVATE -flto -flto-partition=1to1 -Oz
+        "LINKER:-u,__assert_func,-u,__wrap_printf,-u,__wrap_puts,-u,__wrap_snprintf,-u,__wrap_sprintf,-u,__wrap_vsnprintf,-u,__wrap_vprintf,-u,__wrap_putchar")
+    add_custom_command(OUTPUT setup_packed.h
+        COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/pack_setup.py" setup_packed.h
+        DEPENDS pack_setup.py setup_ui.h stock_page.h setup_extra.h setup_trust.h)
+    target_sources(maple_net PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/setup_packed.h")
+    target_include_directories(maple_net PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
 set(M2W_PATCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/catalog" CACHE PATH "Maple patch frames")
 target_include_directories(maple_net PRIVATE . vendor/dc-picolink "${M2W_PATCH_DIR}")
 target_compile_definitions(maple_net PRIVATE

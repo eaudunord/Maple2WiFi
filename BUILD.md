@@ -1,8 +1,17 @@
-# Developer guide
+# Build Maple2WiFi
 
-For normal use, follow the [installation guide](README.md). You can install [Maple2WiFi.uf2](firmware/Maple2WiFi.uf2) without compiling anything.
+You can [install the ready-made firmware](README.md) without building anything. If you're changing the code, start with the part you're working on.
 
-For the [dcload-ip hardware trial](game/dcload/README.md), boot the standalone passthrough disc on a trusted LAN and send homebrew to the displayed Dreamcast address with dc-tool-ip. The separate game image automatically selects the Pico loader or bundled recovery.
+| I want to... | Where to start |
+|---|---|
+| Add networking to a Dreamcast game | [Native SDK](sdk/README.md) |
+| Change the web setup pages or how the adapter connects | [Adapter firmware](#build-the-adapter-firmware) |
+| Change what appears on the TV | [Dreamcast loader](#build-the-dreamcast-loader) |
+| Send a program from my PC to the console | [Standalone dcload-ip disc](game/dcload/README.md) |
+
+## Build the native SDK
+
+In a KOS shell, run `make -C sdk SERVER=192.168.0.21` with your PC address. See the [developer guide](sdk/README.md) for socket integration, example binaries and offline tests.
 
 ## Build the adapter firmware
 
@@ -15,7 +24,15 @@ python3 -m pip install cryptography
 M2W_VERSION=0.9.0-beta.2 M2W_MIN_LOADER=5 bash firmware/build.sh
 ```
 
-The installer is `dist/Maple2WiFi.uf2`. The intermediate application in `build/` lacks the installer layout. Use the installer for USB or wireless updates. No Wi-Fi settings, pairing key, vendor firmware or VPN credentials are required to build it. The VPN client source and license are in [firmware/vendor/dc-picolink](firmware/vendor/dc-picolink).
+Use `dist/Maple2WiFi.uf2` for USB or wireless updates. The file in `build/` is only part of the installer. No Wi-Fi settings, pairing key, vendor firmware or VPN credentials are required to build it. The VPN client source and license are in [firmware/vendor/dc-picolink](firmware/vendor/dc-picolink).
+
+## Assemble a player release
+
+The standard firmware build contains no VPN profiles. For a release that includes profiles approved by the network operator, build in a private directory outside Git. Set `M2W_PROFILE_HEADER` to the absolute path of the operator header before running the firmware build command above. It supplies a `vpn_profiles` array of complete client profiles. Anyone with the UF2 can recover those profiles. Never include a personal account, setup backup or publisher signing key.
+
+This build also uses the host C compiler and Python to compress the setup pages. Check the firmware against the 644 KiB application limit, verify the profiles and test the adapter on hardware. Saved profiles take priority over the ones in the firmware. Include the approved set in each firmware update if players need continued access.
+
+Place the checked installer in `dist/current/Maple2WiFi-Release.uf2` beside the checkout. The packaging script expects the Windows Card Manager folder, the matching SD patch collection and the verified boot files in `build/loader5-beta`. Review the installer hash in `tools/package_release.py` for each build. With `markdown-it-py`, `cryptography` and `lz4` installed, run `python tools/package_release.py` from the project directory. It checks the files and creates `Maple2WiFi-Release.zip` and a standalone `README.html` in `dist/current`. Keep the generated ZIP and installer outside the source tree.
 
 ## Build the Dreamcast loader
 

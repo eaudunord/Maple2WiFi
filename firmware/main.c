@@ -261,6 +261,10 @@ int main(void){
     if(patch_enabled)memcpy(&patch_host.addr,settings.patch_ip,4);
 #ifdef M2W_VPN
     profile_count=settings.profiles;
+#ifdef M2W_PROFILE_HEADER
+    use_operator_profiles=!profile_count;
+    if(use_operator_profiles)profile_count=LWIP_ARRAYSIZE(vpn_profiles);
+#endif
 #endif
     repository_paired=sd_paired(&settings.secret);
     if(repository_paired)cache_restore();

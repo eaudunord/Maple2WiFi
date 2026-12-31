@@ -1,6 +1,8 @@
 # Windows CE game patches
 
-The loader applies a verified patch to the operating system in memory. Use the modem option in the game. See the [game list](../../patches/packages/README.md) for downloads.
+These patches present a modem to the game automatically, even when the Pico uses Wi-Fi or Ethernet. The loader changes the copy of Windows CE in Dreamcast memory. Your disc stays as it was.
+
+[Find the patch for your release](../../patches/packages/README.md). The last column below gives the first eight characters of the ID so you can check the filename on your card.
 
 | Game | Product | Package ID prefix |
 |---|---|---|
@@ -32,7 +34,7 @@ python game/runtime/wince.py stock.gdi trial.m2w --manifest trial.json
 
 The builder validates the exact OS SHA-256 and product before reading the embedded XIP records. Rally also checks DWANGO, COREDLL and the game EXE. The manifest contains original bytes' hashes, file offsets, sizes, XIP addresses and symbols. The MWP1 reader checks the source and result hashes over the original file layout. The loader then removes the first 2048-byte CE record so the entry lands at 0x8c010000. MRL1 entry substitution and Katana fallback are disabled for this path.
 
-## WinCE handoff
+## What happens when Windows CE starts
 
 Packages 03 preserves the original 2048-byte load record at 0x8ce01000 after KOS exits. The six later bootstraps also compare the final record's destination plus length with SB_GDSTARD. The loader reads the final OS sector from the disc by DMA to its original destination, verifies the data and DMA end, then restores the borrowed staging bytes before package verification. Rally's earlier bootstrap skips this DMA step. Only the observed single-record layout is supported. IP.BIN stays intact.
 
@@ -42,7 +44,7 @@ Rally's SCIF conversion changed the compressed registry and the DWANGO device pa
 
 The CE WDM buffered interface uses the original IoCreateDevice and IoCompleteRequest imports and the observed CE dispatch layout. The first open wraps the Maple driver's register-write import. The wrapper checks the exact submission return address before using the caller's context in R8. Other calls forward unchanged. Rally, Rune Jade and the later builds have distinct locations. The two edits to the allocation and release sizes enlarge the existing 4 KiB DMA allocation to 8 KiB. The stock list remains first. A bounded request follows its last descriptor and replies start at +6144. There is no second DMA start or polling timer. Serial credit, sequence and retry handling come from the shared Maple encoder. DTR drop, cleanup and close initiate hangup.
 
-## Reply timing
+## When the game checks for a reply
 
 ### 4x4 Evolution comparison
 
@@ -52,7 +54,11 @@ In an isolated Flycast serial test, the worker delivered 56 and 192 bytes in one
 
 ### Standard driver
 
-The driver now processes incoming bytes before checking pending reads and calculating the next receive credit. On 4x4 Evolution and the other five later builds, the Maple worker also checks for a reply after it processes the controller results and acknowledges a successful transfer. The driver checks the exact call site and success flag. A lost response or a busy driver leaves the normal submission path available. Sega Rally 2 uses the older submission path. Neither path adds polls or increases the 192-byte serial limit.
+The driver reads incoming bytes first. Then it checks which reads are waiting and tells the Pico how much more data it can accept.
+
+In 4x4 Evolution and the other five later builds, the driver also looks for a reply as soon as the controller results are ready. It checks where the call came from and whether the transfer succeeded before acknowledging it. If the reply went missing or the driver was busy, the usual request can still go through.
+
+Sega Rally 2 keeps the older method. Both methods use the same polling rate and the same 192-byte serial limit.
 
 The [serial tests](../../tests/modem_trials.py) measure additional Maple submissions between a completed 56-byte reply and delivery to a pending read or receive event. They exclude the network, time waiting for the initial Maple transfer, and the game's own processing. At 60 Hz each additional submission costs about 16.7 ms.
 

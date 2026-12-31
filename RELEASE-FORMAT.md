@@ -4,13 +4,13 @@ Use the [source and publishing guide](RELEASE-POLICY.md) for normal setup. This 
 
 ## What the Pico checks
 
-The unit of trust is a signing key. The unit of version comparison is one component from one signing key on one numbered channel. The same signed release can be mirrored at several URLs. A matching source name, version or URL alone grants nothing.
+If two people both publish Loader 5, can one replace the other? The version number alone can't answer that. The Pico compares versions only for the same component, publisher and numbered channel. Two websites can carry the same signed release.
 
-A new source declares its public identity in source.json. Setup pins that identity when the user saves their trust decision. A mirror with updates set to official uses the built-in verification key for firmware and loaders.
+When you add a source, the Pico reads its public key from `source.json` and remembers it when you save. That key identifies the publisher even if the website changes its name. A mirror that sets `updates` to `official` uses the built-in key for loaders and firmware.
 
 Grant firmware permission only to someone you trust to run arbitrary software on the Pico, including access to its settings. Game loaders and patches run on the Dreamcast. Disabling a source stops future retrieval from it. Removing a key does not uninstall an already verified component. An explicit SD loader import still accepts the built-in legacy official signature. Community loaders on SD need an enabled authorized key.
 
-### Keep the choices bounded
+### Which combinations can run together?
 
 - A patch lists one to four complete firmware and loader combinations. Both fields of the same row must match. Independent lists could accidentally authorize an untested combination.
 - A loader lists accepted firmware ranges. A policy-bearing firmware lists accepted loader ranges. Both must agree. An existing official firmware with only a numeric minimum continues to enforce that floor and the loader's declaration.
@@ -86,7 +86,6 @@ M2W_POLICY_SITE="$PWD/build/policy-test" bash tests/test_ota.sh
 ```
 
 Set PICO_SDK_PATH as in [BUILD.md](BUILD.md). The scripts perform no deployment. Confirm actual boots, the B override, an offline disc swap and the trial reboot on hardware before distributing a build.
-
 
 ## Checking the existing catalog
 
